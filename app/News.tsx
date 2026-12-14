@@ -1,10 +1,45 @@
 import { useState } from "react";
-import { BookOpen, RefreshCw, Search, Bookmark, Clock3 } from "lucide-react";
-import { champions, hero } from "@/domain/champions";
+import {
+  BookOpen,
+  RefreshCw,
+  Search,
+  Bookmark,
+  Clock3,
+  ChevronDown,
+  ArrowUpRight,
+  ArrowDownRight,
+  ArrowUpDown,
+  Minus,
+} from "lucide-react";
+import { patchChampion } from "@/domain/patchChampion";
 import { items } from "@/domain/games";
 import { useWorkspace } from "./context";
 import { Impact } from "./Impact";
 import { Portrait } from "./ui";
+
+import {
+  directions,
+  direction,
+  affectedParts,
+  type Direction,
+} from "@/domain/direction";
+
+const icons = {
+  加强: ArrowUpRight,
+  削弱: ArrowDownRight,
+  混合: ArrowUpDown,
+  调整: Minus,
+};
+
+function DirectionLabel({ value }: { value: Direction }) {
+  const Icon = icons[value];
+  return (
+    <span className="direction" data-kind={value}>
+      <Icon size={16} />
+      {value}
+    </span>
+  );
+}
 
 export function News({
   online,
@@ -17,20 +52,15 @@ export function News({
   checked: number;
   refresh: () => void;
 }) {
-  const { patches, games, records, save, study } = useWorkspace();
+  const { patches, games, records, save, study, player } = useWorkspace();
   const [version, setVersion] = useState("");
   const [query, setQuery] = useState("");
   const [mine, setMine] = useState(false);
+  const [kind, setKind] = useState<Direction | "全部">("全部");
+  const [open, setOpen] = useState("");
   const patch = patches.find((p) => p.version === version) || patches[0];
   const selected = patch.changes.map((c) => {
-    const champ = c.group.includes("英雄")
-      ? champions.find(
-          (h) =>
-            c.name.split(/\s+/).at(-1) === h.name ||
-            c.name === h.name ||
-            c.name.replace(/\s/g, "") === (h.title + h.name).replace(/\s/g, ""),
-        )
-      : undefined;
+    const champ = patchChampion(c);
     const relevant = games.filter((g) =>
       champ
         ? champ.id === g.champ || champ.id === g.enemy
@@ -39,15 +69,23 @@ export function News({
           ),
     );
     const saved = records["watch:" + c.name] === "1";
-    return { ...c, champ, relevant, saved };
+    return {
+      ...c,
+      champ,
+      relevant,
+      saved,
+      kind: direction(c),
+      parts: affectedParts(c),
+    };
   });
   const touches = selected.filter((c) => c.relevant.length || c.saved);
-  const visible = (mine ? touches : selected).filter((c) =>
+  const filtered = (mine ? touches : selected).filter((c) =>
     [c.name, c.group, c.champ?.aliases, ...c.details]
       .join(" ")
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  const visible = filtered.filter((c) => kind === "全部" || c.kind === kind);
   return (
     <div className="news">
       <div className="stack">
@@ -65,6 +103,8 @@ export function News({
               aria-pressed={patch.version === p.version}
               onClick={() => {
                 setVersion(p.version);
+                setKind("全部");
+                setOpen("");
                 setQuery("");
               }}
             >
@@ -101,25 +141,40 @@ export function News({
             来源 · 英雄联盟国服
           </a>
         </header>
-        <p>
-          你的英雄、对位、装备、符文与收藏共涉及{" "}
-          <b className="mint">{touches.length}</b>{" "}
-          项改动。关联统计覆盖演示账号的全部分路。
-        </p>
+        <div className="directionFilters" aria-label="按改动方向筛选">
+          {(["全部", ...directions] as const).map((d) => (
+            <button
+              key={d}
+              aria-pressed={kind === d}
+              data-kind={d}
+              onClick={() => {
+                setKind(d);
+                setOpen("");
+              }}
+            >
+              {d === "全部" ? "全部" : <DirectionLabel value={d} />}
+              <b>
+                {d === "全部"
+                  ? filtered.length
+                  : filtered.filter((c) => c.kind === d).length}
+              </b>
+            </button>
+          ))}
+        </div>
         <div className="archiveFilters">
           <button
             className="secondary"
             aria-pressed={!mine}
             onClick={() => setMine(false)}
           >
-            全部改动
+            全部对象
           </button>
           <button
             className="secondary"
             aria-pressed={mine}
             onClick={() => setMine(true)}
           >
-            与我相关
+            与{player.name}相关 · {touches.length}
           </button>
           <div className="searchField">
             <Search size={15} />
@@ -130,43 +185,74 @@ export function News({
             />
           </div>
         </div>
-        {visible.map((c, i) => (
-          <article className="change" key={c.name + i}>
-            <header>
-              <h3>
-                {c.champ && <Portrait id={c.champ.id} size={36} />}
-                {c.name} <small>{c.group}</small>
-              </h3>
-              <button
-                aria-label={c.saved ? "取消关注" : "关注改动"}
-                className="icon"
-                onClick={() => save("watch:" + c.name, c.saved ? "0" : "1")}
-              >
-                <Bookmark size={18} fill={c.saved ? "#42dfb2" : "none"} />
-              </button>
-            </header>
-            {c.details.map((line, j) => (
-              <p key={j}>{line}</p>
-            ))}
-            {c.relevant.length > 0 &&
-              (c.champ ? (
+        <small className="directionHint">
+          方向按公告数值推断。混合表示有增有减，调整表示方向未明。
+        </small>
+        {visible.map((c) => {
+          const key = [patch.version, c.group, c.name].join(":");
+          const expanded = key === open;
+          return (
+            <article className="change" key={key}>
+              <header>
                 <button
-                  className="plain mint"
-                  onClick={() => study(c.champ!.id)}
+                  className="changeToggle"
+                  aria-expanded={expanded}
+                  onClick={() => setOpen(expanded ? "" : key)}
                 >
-                  与你的 {c.relevant.length} 场记录相关 · 研究
-                  {hero[c.champ.id].name}
+                  <DirectionLabel value={c.kind} />
+                  {c.champ ? (
+                    <Portrait id={c.champ.id} size={38} />
+                  ) : (
+                    <span className="category">{c.group.slice(0, 2)}</span>
+                  )}
+                  <span className="changeTitle">
+                    <b>{c.champ?.name ?? c.name}</b>
+                    <small>{c.parts}</small>
+                  </span>
+                  {c.relevant.length > 0 && (
+                    <small className="related">
+                      关联 {c.relevant.length} 场
+                    </small>
+                  )}
+                  <ChevronDown className="disclose" size={17} />
                 </button>
-              ) : (
-                <small>与你的 {c.relevant.length} 场记录相关</small>
-              ))}
-            <Impact
-              matches={c.relevant}
-              version={patch.version}
-              champ={c.champ?.id}
-            />
-          </article>
-        ))}
+                <button
+                  aria-label={
+                    (c.saved ? "取消关注" : "关注改动") + " " + c.name
+                  }
+                  className="icon"
+                  aria-pressed={c.saved}
+                  onClick={() => save("watch:" + c.name, c.saved ? "0" : "1")}
+                >
+                  <Bookmark size={18} fill={c.saved ? "#42dfb2" : "none"} />
+                </button>
+              </header>
+              {expanded && (
+                <div className="changeDetails">
+                  <small>
+                    {c.group} · {c.name}
+                  </small>
+                  {c.details.map((line, j) => (
+                    <p key={j}>{line}</p>
+                  ))}
+                  {c.champ && (
+                    <button
+                      className="plain mint"
+                      onClick={() => study(c.champ!.id)}
+                    >
+                      研究{c.champ.name} →
+                    </button>
+                  )}
+                  <Impact
+                    matches={c.relevant}
+                    version={patch.version}
+                    champ={c.champ?.id}
+                  />
+                </div>
+              )}
+            </article>
+          );
+        })}
         {!visible.length && <p className="empty">本版没有符合条件的改动。</p>}
       </section>
     </div>

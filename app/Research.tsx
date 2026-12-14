@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   BookOpen,
-  ChartLine,
   ChevronRight,
   Compass,
   FlaskConical,
@@ -12,7 +11,10 @@ import { expandPool, hero, searchHeroes } from "@/domain/champions";
 import { avg, groupBy, items, wr } from "@/domain/games";
 import { Recent, GroupSummary } from "./Overview";
 import { useWorkspace } from "./context";
-import { Line, Portrait, Select, Rune } from "./ui";
+import { patchChampion } from "@/domain/patchChampion";
+import { Strength } from "./Strength";
+import { direction, affectedParts } from "@/domain/direction";
+import { Portrait, Select, Rune } from "./ui";
 
 export function Archive() {
   const { current, role } = useWorkspace();
@@ -80,14 +82,18 @@ export function Research({
   const groups = groupBy(current, (m) => m.champ);
   const ids = groups.map(([id]) => id);
   const [id, setId] = useState(initial || ids[0]);
-  const [enemy, setEnemy] = useState(opponent);
+  const [selectedEnemy, setEnemy] = useState(opponent);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("基石符文");
-  const [version, setVersion] = useState("全部版本");
+  const [selectedVersion, setVersion] = useState("全部版本");
   const [pending, setPending] = useState(false);
   const h = hero[id];
   const history = current.filter((g) => g.champ === id);
   const foes = groupBy(history, (m) => m.enemy);
+  const enemy = foes.some(([id]) => id === selectedEnemy) ? selectedEnemy : "";
+  const version = history.some((g) => g.patch === selectedVersion)
+    ? selectedVersion
+    : "全部版本";
   const sample = history.filter(
     (g) =>
       (!enemy || g.enemy === enemy) &&
@@ -113,7 +119,7 @@ export function Research({
   }
   const changes = patches.flatMap((p) =>
     p.changes
-      .filter((c) => c.name.includes(h.name))
+      .filter((c) => patchChampion(c)?.id === id)
       .map((c) => ({ ...c, version: p.version })),
   );
   const sets = groupBy(sample, (m) =>
@@ -157,6 +163,40 @@ export function Research({
         </div>
       </section>
       <div className="stack">
+        <section className="panel heroStudy">
+          <div className="matchTitle">
+            <Portrait id={id} size={56} />
+            <div>
+              <h2>
+                {h.name}
+                <small>{h.title}</small>
+              </h2>
+              <p>
+                {h.traits.join(" · ")} · {h.ap ? "魔法" : "物理"}伤害
+              </p>
+            </div>
+            <strong className="heroRate">
+              {history.length ? wr(history) + "% 胜率" : "暂无战绩"}
+              <small>
+                {history.filter((g) => g.win).length} 胜 / {history.length} 场
+              </small>
+            </strong>
+          </div>
+          <Strength
+            key={id}
+            champ={h}
+            role={role}
+            history={history}
+            opponent={enemy || foes[0]?.[0]}
+          />
+          {changes.length > 0 && (
+            <p className="tip">
+              <Sparkles size={16} />
+              {changes[0].version} · {h.name}
+              {direction(changes[0])} · {affectedParts(changes[0])}
+            </p>
+          )}
+        </section>
         <section className="panel">
           <header>
             <h2>
@@ -198,39 +238,6 @@ export function Research({
                 ),
             )}
           </div>
-        </section>
-        <section className="panel heroStudy">
-          <div className="matchTitle">
-            <Portrait id={id} size={56} />
-            <div>
-              <h2>
-                {h.name}
-                <small>{h.title}</small>
-              </h2>
-              <p>
-                {h.traits.join(" · ")} · {h.ap ? "魔法" : "物理"}伤害
-              </p>
-            </div>
-            <strong>{history.length} 场</strong>
-          </div>
-          <header>
-            <h3>
-              <ChartLine size={18} />
-              强势期曲线
-            </h3>
-            <small>按英雄标签估算 · 相对强度 0–100</small>
-          </header>
-          <Line
-            values={h.growth}
-            labels={["5 分钟", "10", "15", "20", "25", "30+"]}
-            interactive={false}
-          />
-          {changes.length > 0 && (
-            <p className="tip">
-              <Sparkles size={16} />
-              {changes[0].version} · {changes[0].details.slice(0, 2).join("，")}
-            </p>
-          )}
         </section>
         <section className="panel">
           <header>

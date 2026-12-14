@@ -112,6 +112,7 @@ function Trend() {
         other={before}
         interactive
         max={high}
+        suffix={active.unit}
         min={low}
         labels={[
           "第 1 场",
@@ -182,6 +183,41 @@ export function PoolList() {
     </section>
   );
 }
+function RecordSummary({
+  games,
+  party,
+  select,
+}: {
+  games: Game[];
+  party: boolean;
+  select: (value: boolean) => void;
+}) {
+  return (
+    <div className="recordSummary" aria-label="切换战绩范围">
+      {[games, games.filter((g) => g.party)].map((sample, i) => {
+        const wins = sample.filter((g) => g.win).length;
+        const Icon = i ? Users : History;
+        return (
+          <button
+            key={i}
+            aria-pressed={party === !!i}
+            onClick={() => select(!!i)}
+          >
+            <span>
+              <Icon size={17} />
+              {i ? "组排战绩" : "个人战绩"}
+            </span>
+            <b>{sample.length ? wr(sample) + "%" : "—"}</b>
+            <small>
+              {wins} 胜 {sample.length - wins} 负
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Recent({
   games,
   full = false,
@@ -189,21 +225,48 @@ export function Recent({
   games: Game[];
   full?: boolean;
 }) {
-  const { navigate, detail } = useWorkspace();
+  const { navigate, detail, role } = useWorkspace();
+  const [party, select] = useState(false);
+  const matches = party ? games.filter((g) => g.party) : games;
+  const [expanded, setExpanded] = useState(false);
+  const visible = full || expanded ? matches : matches.slice(0, 12);
   return (
     <section className="panel recent">
+      {!full && (
+        <RecordSummary
+          games={games}
+          party={party}
+          select={(value) => {
+            select(value);
+            setExpanded(false);
+          }}
+        />
+      )}
       <header>
         <h2>
-          <History />
-          近期对局
+          {full ? (
+            <>
+              <History />
+              近期对局
+            </>
+          ) : (
+            <>
+              {role} · {party ? "组排" : "全部"} {matches.length} 场
+            </>
+          )}
         </h2>
         {!full && (
           <button className="plain" onClick={() => navigate("对局档案")}>
-            全部对局 <ChevronRight size={16} />
+            对局档案 <ChevronRight size={16} />
           </button>
         )}
       </header>
-      {games.map((game) => (
+      {party && (
+        <p className="partyHint">
+          仅展示与好友组排的个人记录，暂未接入双方全队数据。
+        </p>
+      )}
+      {visible.map((game) => (
         <button
           className={"gameRow " + (game.win ? "win" : "loss")}
           onClick={() => detail(game)}
@@ -222,15 +285,34 @@ export function Recent({
             {game.kills} / {game.deaths} / {game.assists}
             <small>{kda(game).toFixed(2)} KDA</small>
           </span>
+          {!full && (
+            <span className="laneDelta">
+              <span className={game.gold10 >= 0 ? "mint" : "coral"}>
+                {game.gold10 > 0 ? "+" : ""}
+                {game.gold10}
+              </span>
+              <small>10 分经济差</small>
+            </span>
+          )}
           <Inventory game={game} />
           <span className="gameMeta">
-            {game.party ? "组排" : "单排"}
+            {party ? game.party : game.party ? "组排" : "单排"}
             <small>{game.patch}</small>
           </span>
           <ChevronRight size={16} />
         </button>
       ))}
-      {!games.length && <p className="empty">该筛选条件下暂无对局。</p>}
+      {!full && matches.length > 12 && (
+        <button
+          className="plain showMatches"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded
+            ? "收起对局"
+            : "再看 " + (matches.length - visible.length) + " 场"}
+        </button>
+      )}
+      {!matches.length && <p className="empty">该筛选条件下暂无对局。</p>}
     </section>
   );
 }
@@ -338,13 +420,15 @@ function StyleProfile() {
   );
 }
 export function Overview() {
-  const { current } = useWorkspace();
+  const { current, player, role, count } = useWorkspace();
   return (
     <div className="dashboard">
-      <Trend />
-      <PoolList />
-      <Recent games={current.slice(0, 5)} />
-      <StyleProfile />
+      <Recent key={player.id + role + count} games={current} />
+      <aside className="overviewStats">
+        <Trend />
+        <PoolList />
+        <StyleProfile />
+      </aside>
     </div>
   );
 }
