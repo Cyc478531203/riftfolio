@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./analytics.css";
 
 export const metadata: Metadata = {
   title: "折跃 Riftfolio · 个人峡谷研究室",
