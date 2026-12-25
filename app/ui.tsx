@@ -379,6 +379,14 @@ export function Line({
     </div>
   );
 }
+export function PartyBadge({ partner }: { partner: string }) {
+  return (
+    <span className="partyBadge" title={"与 " + partner + " 组排"}>
+      组排
+    </span>
+  );
+}
+
 export function MatchDetail({
   game: g,
   close,
@@ -398,8 +406,13 @@ export function MatchDetail({
             {hero[g.champ].name} 对阵 {hero[g.enemy].name}
           </h3>
           <p>
-            {g.patch} · {g.role} · {g.minutes} 分钟 ·{" "}
-            {g.party ? "与 " + g.party + " 组排" : "单排"}
+            {g.patch} · {g.role} · {g.minutes} 分钟
+            {g.party && (
+              <>
+                {" "}
+                · <PartyBadge partner={g.party} /> {g.party}
+              </>
+            )}
           </p>
         </div>
         <strong className={g.win ? "mint" : "coral"}>

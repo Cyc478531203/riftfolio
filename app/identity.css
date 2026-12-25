@@ -1,0 +1,161 @@
+.identitySearch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(5.1rem, 22%) auto;
+  height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding-right: 7px;
+}
+.identitySearch input {
+  font-size: 0.95rem;
+  padding: 0;
+  color: var(--fg);
+}
+.searchSubmit {
+  display: grid;
+  place-items: center;
+  color: var(--quiet);
+}
+.searchSubmit:hover {
+  color: var(--mint);
+}
+.identitySearch input::placeholder {
+  color: #889bad;
+}
+.identitySearch .hash {
+  color: var(--mint);
+  padding-left: 14px;
+  font-size: 1.12rem;
+  border-left: 1px solid #34414e;
+}
+.identitySearch .tagField {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.identitySearch .tagField[aria-invalid="true"] {
+  color: var(--coral);
+}
+.dialogBody .tagError {
+  color: var(--coral);
+  margin: 9px 0 0;
+  font-size: 0.84rem;
+}
+.playerOption {
+  padding: 10px 7px;
+  gap: 10px;
+}
+.identityLabel {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 550;
+}
+.identityLabel small {
+  font-size: 0.86rem;
+}
+.playerOption > small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.playerOption > svg {
+  margin-left: 0;
+}
+.playerIcon img {
+  transform: none;
+}
+.liveDot {
+  width: 7px;
+  height: 7px;
+  background: var(--mint);
+  border-radius: 50%;
+}
+.clientMatches {
+  margin-top: 18px;
+}
+.connectionHint {
+  font-size: 0.76rem;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #0f1e2de0;
+  color: #c6d6e9;
+}
+.banner .server {
+  flex-wrap: wrap;
+}
+.clientMatches p {
+  margin: 12px 0 16px;
+}
+.accountName {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.accountName h1 {
+  min-width: 0;
+}
+.accountName span {
+  white-space: nowrap;
+}
+.partyBadge {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.35;
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  font-weight: 550;
+  color: #b5cdff;
+  background: #233859;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.result .partyBadge {
+  display: flex;
+  width: fit-content;
+  margin-top: 2px;
+}
+.gameMeta {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .identitySearch {
+    gap: 6px;
+    padding-left: 9px;
+    height: 45px;
+  }
+  .identitySearch .hash {
+    padding-left: 8px;
+  }
+  .identitySearch input {
+    font-size: 0.85rem;
+  }
+  .identityLabel {
+    font-size: 0.91rem;
+  }
+  .playerOption {
+    gap: 7px;
+    padding: 9px 0;
+  }
+  .playerOption > small {
+    font-size: 0.74rem;
+  }
+  .gameRow .partyBadge {
+    padding: 1px 5px;
+  }
+}
+@media (max-width: 380px) {
+  .playerOption > small {
+    display: none;
+  }
+  .playerOption > svg {
+    margin-left: auto;
+  }
+  .identitySearch {
+    grid-template-columns: minmax(0, 1fr) auto 4.4rem auto;
+  }
+  .identitySearch .searchSubmit {
+    display: none;
+  }
+}

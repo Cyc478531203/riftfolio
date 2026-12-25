@@ -12,7 +12,7 @@ import {
 import { avg, groupBy, kda, wr, type Game } from "@/domain/games";
 import { hero, type Role } from "@/domain/champions";
 import { useWorkspace } from "./context";
-import { Inventory, Line, Modal, Portrait } from "./ui";
+import { Inventory, Line, Modal, PartyBadge, Portrait } from "./ui";
 
 const rating = (m: Game) =>
   Math.round(
@@ -275,6 +275,7 @@ export function Recent({
           <span className="result">
             {game.win ? "胜利" : "失败"}
             <small>{game.minutes} 分钟</small>
+            {game.party && <PartyBadge partner={game.party} />}
           </span>
           <span className="versus">
             <Portrait id={game.champ} size={40} />
@@ -296,7 +297,7 @@ export function Recent({
           )}
           <Inventory game={game} />
           <span className="gameMeta">
-            {party ? game.party : game.party ? "组排" : "单排"}
+            {party && game.party}
             <small>{game.patch}</small>
           </span>
           <ChevronRight size={16} />
@@ -316,9 +317,9 @@ export function Recent({
     </section>
   );
 }
-export function GroupSummary() {
-  const { current, role } = useWorkspace();
-  const group = current.filter((m) => m.party);
+export function GroupSummary({ games }: { games: Game[] }) {
+  const { role } = useWorkspace();
+  const group = games.filter((m) => m.party);
   if (!group.length) return null;
   const partner = groupBy(group, (m) => m.party!)[0];
   return (

@@ -7,7 +7,7 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { expandPool, hero, searchHeroes } from "@/domain/champions";
+import { expandPool, hero, pools, searchHeroes } from "@/domain/champions";
 import { avg, groupBy, items, wr } from "@/domain/games";
 import { Recent, GroupSummary } from "./Overview";
 import { useWorkspace } from "./context";
@@ -65,7 +65,7 @@ export function Archive() {
           {games.length > 0 && " · 胜率 " + wr(games) + "%"}
         </small>
       </div>
-      <GroupSummary />
+      <GroupSummary games={games} />
       <Recent games={games} full />
     </>
   );
@@ -81,7 +81,7 @@ export function Research({
   const { current, role, player, records, save, patches } = useWorkspace();
   const groups = groupBy(current, (m) => m.champ);
   const ids = groups.map(([id]) => id);
-  const [id, setId] = useState(initial || ids[0]);
+  const [id, setId] = useState(initial || ids[0] || pools[role][0]);
   const [selectedEnemy, setEnemy] = useState(opponent);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("基石符文");
@@ -197,48 +197,50 @@ export function Research({
             </p>
           )}
         </section>
-        <section className="panel">
-          <header>
-            <h2>
-              <Compass />
-              英雄池补强
-            </h2>
-            <small>
-              以近 {current.length} 场{role}为依据
-            </small>
-          </header>
-          <div className="twoChoices">
-            {[stretch, familiar].map(
-              (rec, i) =>
-                rec && (
-                  <button key={rec.id} onClick={() => choose(rec.id)}>
-                    <Portrait id={rec.id} size={46} />
-                    <div>
-                      <small>{i ? "容易上手" : "只练一个"}</small>
-                      <b>{hero[rec.id].name}</b>
-                      <span>
-                        {i
-                          ? "共同特点 · " +
-                            (rec.shared.join("、") || "相同位置")
-                          : "补充 " +
-                            ([
-                              ...rec.newTools,
-                              rec.freshDamage
-                                ? hero[rec.id].ap
-                                  ? "法术输出"
-                                  : "物理输出"
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join("、") || "分路选择")}
-                      </span>
-                    </div>
-                    <ChevronRight size={17} />
-                  </button>
-                ),
-            )}
-          </div>
-        </section>
+        {current.length > 0 && (
+          <section className="panel">
+            <header>
+              <h2>
+                <Compass />
+                英雄池补强
+              </h2>
+              <small>
+                以近 {current.length} 场{role}为依据
+              </small>
+            </header>
+            <div className="twoChoices">
+              {[stretch, familiar].map(
+                (rec, i) =>
+                  rec && (
+                    <button key={rec.id} onClick={() => choose(rec.id)}>
+                      <Portrait id={rec.id} size={46} />
+                      <div>
+                        <small>{i ? "容易上手" : "只练一个"}</small>
+                        <b>{hero[rec.id].name}</b>
+                        <span>
+                          {i
+                            ? "共同特点 · " +
+                              (rec.shared.join("、") || "相同位置")
+                            : "补充 " +
+                              ([
+                                ...rec.newTools,
+                                rec.freshDamage
+                                  ? hero[rec.id].ap
+                                    ? "法术输出"
+                                    : "物理输出"
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join("、") || "分路选择")}
+                        </span>
+                      </div>
+                      <ChevronRight size={17} />
+                    </button>
+                  ),
+              )}
+            </div>
+          </section>
+        )}
         <section className="panel">
           <header>
             <h2>

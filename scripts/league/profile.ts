@@ -1,0 +1,96 @@
+import { createHash } from "node:crypto";
+import type { ClientStatus } from "../../domain/identity";
+import type { LocalPlayer } from "../../domain/games";
+import { sessionReader, readClient, riotRoot } from "./client";
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim().slice(0, 80) : "";
+}
+function positive(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : null;
+}
+
+// No PUUID, account ID, port, client credentials or raw API errors reach the browser.
+export function publicProfile(payload: unknown): LocalPlayer | null {
+  if (!payload || typeof payload !== "object") return null;
+  const data = payload as Record<string, unknown>;
+  const rawName = text(data.gameName) || text(data.displayName);
+  const [name, suffix] = rawName.split("#");
+  const stable = text(data.puuid) || positive(data.summonerId);
+  if (!name?.trim() || !stable || stable === "0") return null;
+  return {
+    id:
+      "local-" +
+      createHash("sha256").update(String(stable)).digest("hex").slice(0, 24),
+    name: name.trim(),
+    tag: text(data.tagLine) || text(suffix),
+    level: positive(data.summonerLevel),
+    profileIconId: positive(data.profileIconId),
+    avatar: null,
+  };
+}
+
+function imageUrl(data: Buffer | null) {
+  if (!data) return null;
+  const type =
+    data.subarray(0, 3).toString("hex") === "ffd8ff"
+      ? "jpeg"
+      : data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+        ? "png"
+        : null;
+  return type
+    ? "data:image/" + type + ";base64," + data.toString("base64")
+    : null;
+}
+
+export function createProfileReader(
+  discover = sessionReader(),
+  root = riotRoot,
+  read = readClient,
+) {
+  let ca: string | undefined;
+  let icon: { id: number; url: string } | undefined;
+  async function load(): Promise<ClientStatus> {
+    try {
+      const session = await discover();
+      if (!session) return { state: "offline" };
+      if (session === "multiple") return { state: "multiple" };
+      try {
+        ca ??= await root();
+      } catch {
+        return { state: "certificate" };
+      }
+      const data = await read(session, ca, "/lol-summoner/v1/current-summoner");
+      const player = data && publicProfile(JSON.parse(data.toString("utf8")));
+      if (!player) return { state: "waiting" };
+      const id = player.profileIconId;
+      if (id !== null) {
+        if (icon?.id !== id) {
+          const image = await read(
+            session,
+            ca,
+            `/lol-game-data/assets/v1/profile-icons/${id}.jpg`,
+          ).catch(() => null);
+          const url = imageUrl(image);
+          icon = url ? { id, url } : undefined;
+        }
+        player.avatar = icon?.url ?? null;
+      }
+      return { state: "connected", player };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code || "";
+      return {
+        state: /CERT|TLS|ISSUER|SELF_SIGNED/.test(code)
+          ? "certificate"
+          : "unavailable",
+      };
+    }
+  }
+  let active: Promise<ClientStatus> | undefined;
+  return () =>
+    (active ??= load().finally(() => {
+      active = undefined;
+    }));
+}
