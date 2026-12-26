@@ -392,7 +392,7 @@ export default function Page() {
           />
         )}
         <footer>
-          Riftfolio · 折跃 <span>v0.1.0</span>
+          Riftfolio · 折跃 <span>v0.2.0</span>
           <span>玩家与对局为演示数据，分析仅供研究。</span>
           <a
             href="https://github.com/Cyc478531203/riftfolio"

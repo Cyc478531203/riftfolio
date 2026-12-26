@@ -171,6 +171,7 @@ export function Line({
   min = 0,
   suffix = "",
   interactive = false,
+  minutes,
 }: {
   values: number[];
   other?: number[];
@@ -179,6 +180,11 @@ export function Line({
   min?: number;
   suffix?: string;
   interactive?: boolean;
+  minutes?: {
+    events: { minute: number; label: string }[];
+    compare: string;
+    window: { start: number; end: number } | null;
+  };
 }) {
   const uid = useId().replaceAll(":", "");
   const [hover, setHover] = useState<number | null>(null);
@@ -206,6 +212,40 @@ export function Line({
       </div>
       <div
         className="plotMain"
+        tabIndex={minutes ? 0 : undefined}
+        role={minutes ? "slider" : undefined}
+        aria-label={minutes ? "查看每分钟模拟强度" : undefined}
+        aria-valuemin={minutes ? 0 : undefined}
+        aria-valuemax={minutes ? values.length - 1 : undefined}
+        aria-valuenow={minutes ? (index ?? 0) : undefined}
+        aria-valuetext={
+          minutes
+            ? (index ?? 0) +
+              " 分钟，强度 " +
+              values[index ?? 0] +
+              (other ? "，" + minutes.compare + " " + other[index ?? 0] : "")
+            : undefined
+        }
+        onFocus={() => {
+          if (minutes) setHover((i) => i ?? 0);
+        }}
+        onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          if (!minutes) return;
+          const from = index ?? 0;
+          const next: Record<string, number> = {
+            ArrowLeft: from - 1,
+            ArrowDown: from - 1,
+            ArrowRight: from + 1,
+            ArrowUp: from + 1,
+            Home: 0,
+            End: values.length - 1,
+          };
+          if (Object.hasOwn(next, e.key)) {
+            e.preventDefault();
+            setHover(Math.max(0, Math.min(values.length - 1, next[e.key])));
+          }
+        }}
         onPointerMove={(e) => {
           if (!interactive) return;
           const rect = e.currentTarget.getBoundingClientRect();
@@ -221,7 +261,9 @@ export function Line({
             ),
           );
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== "touch") setHover(null);
+        }}
       >
         <svg
           preserveAspectRatio="none"
@@ -246,6 +288,17 @@ export function Line({
               strokeDasharray="3 4"
             />
           ))}
+          {minutes?.window && (
+            <rect
+              x={x(minutes.window.start)}
+              width={x(minutes.window.end) - x(minutes.window.start)}
+              y="0"
+              height="150"
+              fill="#41e8b512"
+              stroke="#41e8b546"
+              strokeDasharray="4 3"
+            />
+          )}
           {other && (
             <path
               className="oldLine"
@@ -260,6 +313,17 @@ export function Line({
             d={path(values) + " L600,150 L0,150 Z"}
             fill={"url(#" + uid + ")"}
           />
+          {minutes?.events.map((e) => (
+            <line
+              key={e.label}
+              x1={x(e.minute)}
+              x2={x(e.minute)}
+              y1={y(values[e.minute])}
+              y2={150}
+              stroke="#51d7b675"
+              strokeDasharray="3 4"
+            />
+          ))}
           <path
             d={path(values)}
             stroke="#41e8b5"
@@ -269,29 +333,41 @@ export function Line({
             fill="none"
           />
         </svg>
-        {values.map((v, i) => (
-          <i
-            key={i}
-            className={
-              "dot " +
-              (i === index || i === values.length - 1 ? "selected" : "")
-            }
-            style={{ left: x(i) / 6 + "%", top: y(v) / 1.5 + "%" }}
-          />
-        ))}
+        {values.map((v, i) =>
+          !minutes ||
+          index === i ||
+          minutes.events.some((e) => e.minute === i) ? (
+            <i
+              key={i}
+              className={
+                "dot " +
+                (i === index || i === values.length - 1 ? "selected" : "")
+              }
+              style={{ left: x(i) / 6 + "%", top: y(v) / 1.5 + "%" }}
+            />
+          ) : null,
+        )}
         {index !== null && (
           <div
             className="tooltip"
             style={{ left: Math.min(84, Math.max(15, x(index) / 6)) + "%" }}
           >
-            第 {index + 1} 场 · {+values[index].toFixed(2)}
+            {minutes ? index + " 分钟" : "第 " + (index + 1) + " 场"} ·{" "}
+            {+values[index].toFixed(2)}
             {suffix}
             {other && (
               <small>
-                对照 {+other[index].toFixed(2)}
+                {minutes?.compare || "对照"} {+other[index].toFixed(2)}
                 {suffix}
               </small>
             )}
+            {minutes?.events
+              .filter((e) => e.minute === index)
+              .map((e) => (
+                <small className="mint" key={e.label}>
+                  {e.label}
+                </small>
+              ))}
           </div>
         )}
       </div>

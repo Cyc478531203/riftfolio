@@ -30,6 +30,7 @@ function plain(html: string) {
     .replace(/&(nbsp|emsp|ensp);/gi, " ")
     .replace(/&rarr;/gi, "→")
     .replace(/&times;/gi, "×")
+    .replace(/&middot;/gi, "·")
     .replace(/&amp;/g, "&")
     .replace(/&[lr]dquo;/g, '"')
     .trim();
