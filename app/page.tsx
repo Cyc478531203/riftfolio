@@ -2,25 +2,29 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Check,
+  Monitor,
   ChevronDown,
   ChevronRight,
   RefreshCw,
   Search,
   X,
-  UserRound,
 } from "lucide-react";
 import {
   byLane,
   demoGames,
   players,
   type Game,
+  type DemoPlayer,
+  isLocalPlayer,
   type Player,
 } from "@/domain/games";
-import { hero, searchHeroes, type Role } from "@/domain/champions";
+import { hero, type Role } from "@/domain/champions";
 import { snapshots, type Patch } from "@/domain/patches";
 import { type Section, WorkspaceContext } from "./context";
-import { Lanes, Modal, Portrait, Select, MatchDetail } from "./ui";
+import { Lanes, Select, MatchDetail } from "./ui";
+import { Finder, AccountPicker, PlayerPortrait } from "./PlayerPicker";
+import { useLocalClient } from "./useLocalClient";
+import type { ClientStatus } from "@/domain/identity";
 import { Overview } from "./Overview";
 import { Archive, Research } from "./Research";
 import { Draft } from "./Draft";
@@ -38,72 +42,58 @@ function deviceHeaders() {
   localStorage.setItem("rift-device", id);
   return { "x-rift-device": id };
 }
-function Finder({
-  select,
-  study,
-  close,
-}: {
-  select: (p: Player) => void;
-  study: (id: string) => void;
-  close: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const found = players.filter((p) =>
-    (p.name + "#" + p.tag).toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const heroes = searchHeroes(query).slice(0, 6);
+export default function Page() {
+  const client = useLocalClient();
+  const local = client?.state === "connected" ? client.player : null;
+  const [saved, setSaved] = useState<DemoPlayer>(players[0]);
+  const [demoOnly, setDemoOnly] = useState(false);
+  useEffect(() => {
+    const active = players.find(
+      (p) => p.id === localStorage.getItem("rift-account"),
+    );
+    if (active) setSaved(active);
+  }, []);
+  const account = local && !demoOnly ? local : saved;
+  function login(p: Player) {
+    if (isLocalPlayer(p)) setDemoOnly(false);
+    else {
+      setSaved(p);
+      localStorage.setItem("rift-account", p.id);
+      setDemoOnly(!!local);
+    }
+  }
+  // A change of account clears the open match and any account-specific draft.
   return (
-    <Modal title="查找玩家或英雄" close={close}>
-      <div className="searchField">
-        <Search size={18} />
-        <input
-          autoFocus
-          placeholder="输入玩家名或英雄名称、拼音"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      {found.length > 0 && <h3>演示玩家</h3>}
-      {found.map((p) => (
-        <button key={p.id} className="found" onClick={() => select(p)}>
-          <Portrait id={p.icon} />
-          {p.name}{" "}
-          <small>
-            #{p.tag} · {p.rank}
-          </small>
-          <ChevronRight size={16} />
-        </button>
-      ))}
-      {heroes.length > 0 && <h3>英雄</h3>}
-      {heroes.map((h) => (
-        <button className="found" key={h.id} onClick={() => study(h.id)}>
-          <Portrait id={h.id} />
-          {h.name}
-          <small>
-            {h.title} · {h.lanes.join(" / ")}
-          </small>
-          <ChevronRight size={16} />
-        </button>
-      ))}
-      {!found.length && !heroes.length && (
-        <p className="empty">没有匹配结果。当前仅收录演示玩家。</p>
-      )}
-    </Modal>
+    <Session key={account.id} account={account} client={client} login={login} />
   );
 }
-export default function Page() {
+
+function Session({
+  account,
+  client,
+  login,
+}: {
+  account: Player;
+  client: ClientStatus | null;
+  login: (p: Player) => void;
+}) {
   const [section, setSection] = useState<Section>("个人概览");
-  const [player, setPlayer] = useState<Player>(players[0]);
-  const [account, setAccount] = useState<Player>(players[0]);
-  const [role, setRole] = useState<Role>("中单");
+  const [viewed, setViewed] = useState<DemoPlayer | null>(null);
+  const player = viewed ?? account;
+  const localProfile = isLocalPlayer(player);
+  const [role, setRole] = useState<Role>(
+    isLocalPlayer(account) ? "中单" : account.main,
+  );
   const [count, setCount] = useState(20);
-  const [games, setGames] = useState<Game[]>(() => demoGames(players[0]));
+  const [games, setGames] = useState<Game[]>(() =>
+    isLocalPlayer(account) ? [] : demoGames(account),
+  );
   const [selected, setSelected] = useState<Game | null>(null);
   const [activeHero, setActiveHero] = useState<string>("");
   const [opponent, setOpponent] = useState("");
   const [popup, setPopup] = useState<"search" | "account" | null>(null);
   const [status, setStatus] = useState("同步中");
-  const [pending, setPending] = useState(true);
+  const [pending, setPending] = useState(!isLocalPlayer(account));
   const [records, setRecords] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
   const [online, setOnline] = useState(false);
@@ -135,7 +125,7 @@ export default function Page() {
     setActiveHero(id);
     setOpponent(enemy);
   }
-  async function sync(p: Player, manual = false) {
+  async function sync(p: DemoPlayer, manual = false) {
     const id = ++requestId.current;
     setPending(true);
     try {
@@ -160,16 +150,25 @@ export default function Page() {
       if (requestId.current === id) setPending(false);
     }
   }
-  function switchPlayer(p: Player, login = false) {
-    if (login) {
-      setAccount(p);
-      localStorage.setItem("rift-account", p.id);
-    }
-    setPlayer(p);
-    setRole(p.main);
-    setGames(demoGames(p));
+  function switchPlayer(p: Player, makeAccount = false) {
     navigate("个人概览");
-    void sync(p);
+    if (makeAccount || isLocalPlayer(p)) {
+      login(p);
+      // A different account mounts a new session that handles its own first sync.
+      if (p.id !== account.id) return;
+    }
+    if (isLocalPlayer(p)) {
+      ++requestId.current;
+      setViewed(null);
+      setGames([]);
+      setPending(false);
+      setRole("中单");
+    } else {
+      setViewed(p.id === account.id ? null : p);
+      setRole(p.main);
+      setGames(demoGames(p));
+      void sync(p);
+    }
   }
   async function refresh() {
     setChecking(true);
@@ -191,14 +190,7 @@ export default function Page() {
     }
   }
   useEffect(() => {
-    const active =
-      players.find((p) => p.id === localStorage.getItem("rift-account")) ||
-      players[0];
-    setAccount(active);
-    setPlayer(active);
-    setRole(active.main);
-    setGames(demoGames(active));
-    void sync(active);
+    if (!isLocalPlayer(account)) void sync(account);
     fetch("/api/records", { headers: deviceHeaders() })
       .then((r) => {
         if (!r.ok) throw Error();
@@ -297,9 +289,9 @@ export default function Page() {
           <button
             className="account"
             onClick={() => setPopup("account")}
-            aria-label="切换演示账号"
+            aria-label="切换账号"
           >
-            <Portrait id={account.icon} size={34} />
+            <PlayerPortrait player={account} size={34} />
             <ChevronDown size={15} />
           </button>
         </div>
@@ -309,70 +301,118 @@ export default function Page() {
           <section className="banner">
             <div className="identity">
               <div className="avatar">
-                <Portrait id={player.icon} size={90} />
-                <b>{player.level}</b>
+                <PlayerPortrait player={player} size={90} />
+                {player.level !== null && <b>{player.level}</b>}
               </div>
               <div>
                 <div className="accountName">
                   <h1>{player.name}</h1>
-                  <span>#{player.tag}</span>
+                  {player.tag && <span>#{player.tag}</span>}
                 </div>
-                <div className="rank">
-                  <span className="gem" />
-                  {player.rank}
-                  <i /> {player.lp} 胜点
-                </div>
-                <div className="server">
-                  艾欧尼亚 <i /> {isSelf ? "演示账号" : "演示玩家"}
-                </div>
+                {localProfile ? (
+                  <>
+                    <div className="rank">
+                      <Monitor size={16} />
+                      本机客户端
+                    </div>
+                    <div className="server">
+                      <span className="liveDot" />
+                      已连接 · 自动同步资料
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="rank">
+                      <span className="gem" />
+                      {player.rank}
+                      <i /> {player.lp} 胜点
+                    </div>
+                    <div className="server">
+                      艾欧尼亚 <i /> {isSelf ? "演示账号" : "演示玩家"}
+                      {client && client.state !== "connected" && isSelf && (
+                        <span className="connectionHint">
+                          {client.state === "offline" ||
+                          client.state === "waiting"
+                            ? "等待本机登录"
+                            : "本机未连接"}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
             <div className="sync">
-              <button
-                onClick={() =>
-                  isSelf ? sync(player, true) : switchPlayer(account)
-                }
-                disabled={pending}
-              >
-                <RefreshCw size={15} className={pending ? "spin" : ""} />
-                {isSelf ? "更新战绩" : "返回我的档案"}
-              </button>
-              <span>{pending ? "正在同步" : status}</span>
+              {localProfile ? (
+                <button onClick={() => setPopup("account")}>
+                  切换账号 <ChevronDown size={16} />
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() =>
+                      isSelf ? sync(player, true) : switchPlayer(account)
+                    }
+                    disabled={pending}
+                  >
+                    <RefreshCw size={15} className={pending ? "spin" : ""} />
+                    {isSelf ? "更新战绩" : "返回我的档案"}
+                  </button>
+                  <span>{pending ? "正在同步" : status}</span>
+                </>
+              )}
             </div>
           </section>
         ) : (
           <div className="sectionHeading">
             <h1>{section}</h1>
             <button className="plain" onClick={() => setPopup("search")}>
-              <Portrait id={player.icon} size={26} />
-              {player.name} · 演示
+              <PlayerPortrait player={player} size={26} />
+              {player.name} · {localProfile ? "本机" : "演示"}
               <ChevronDown size={15} />
             </button>
           </div>
         )}
-        {section !== "BP 沙盘" && section !== "版本动态" && (
-          <div className="filters">
-            <Lanes
-              role={role}
-              setRole={(r) => {
-                setRole(r);
-                setActiveHero("");
-                setOpponent("");
-              }}
-            />
-            <div className="ranges">
-              {overview && <span className="filterHint">仅统计{role}对局</span>}
-              <Select
-                label="统计场次"
-                options={["近 10 场", "近 20 场", "近 30 场"]}
-                value={"近 " + count + " 场"}
-                change={(v) => setCount(Number(v.split(" ")[1]))}
+        {section !== "BP 沙盘" &&
+          section !== "版本动态" &&
+          (!localProfile || section === "英雄研究") && (
+            <div className="filters">
+              <Lanes
+                role={role}
+                setRole={(r) => {
+                  setRole(r);
+                  setActiveHero("");
+                  setOpponent("");
+                }}
               />
+              {!localProfile && (
+                <div className="ranges">
+                  {overview && (
+                    <span className="filterHint">仅统计{role}对局</span>
+                  )}
+                  <Select
+                    label="统计场次"
+                    options={["近 10 场", "近 20 场", "近 30 场"]}
+                    value={"近 " + count + " 场"}
+                    change={(v) => setCount(Number(v.split(" ")[1]))}
+                  />
+                </div>
+              )}
             </div>
-          </div>
+          )}
+        {localProfile && (overview || section === "对局档案") && (
+          <section className="panel clientMatches">
+            <h2>个人战绩</h2>
+            <p>当前调试仅同步本机账号资料，尚未导入真实对局。</p>
+            <button className="secondary" onClick={() => setPopup("account")}>
+              切换到演示账号查看战绩
+            </button>
+          </section>
         )}
-        {overview && <Overview />}
-        {section === "对局档案" && <Archive key={player.id + role + count} />}
+        {overview && !localProfile && <Overview />}
+        {section === "对局档案" && !localProfile && (
+          <Archive key={player.id + role + count} />
+        )}
         {section === "英雄研究" && (
           <Research
             key={player.id + role + activeHero + opponent}
@@ -393,7 +433,11 @@ export default function Page() {
         )}
         <footer>
           Riftfolio · 折跃 <span>v0.2.0</span>
-          <span>玩家与对局为演示数据，分析仅供研究。</span>
+          <span>
+            {localProfile
+              ? "本机资料仅供本地调试。"
+              : "玩家与对局为演示数据，分析仅供研究。"}
+          </span>
           <a
             href="https://github.com/Cyc478531203/riftfolio"
             target="_blank"
@@ -405,35 +449,19 @@ export default function Page() {
       </main>
       {popup === "search" && (
         <Finder
+          local={client?.state === "connected" ? client.player : null}
           select={switchPlayer}
           study={study}
           close={() => setPopup(null)}
         />
       )}
       {popup === "account" && (
-        <Modal title="演示登录" close={() => setPopup(null)}>
-          <p>
-            选择一个演示身份，系统会自动同步该身份的战绩和组排信息。所有账号均为虚构样本。
-          </p>
-          {players.map((p) => (
-            <button
-              key={p.id}
-              className="found"
-              onClick={() => switchPlayer(p, true)}
-            >
-              <Portrait id={p.icon} />
-              {p.name}
-              <small>
-                #{p.tag} · 主玩{p.main}
-              </small>
-              {p.id === account.id ? (
-                <Check size={18} />
-              ) : (
-                <UserRound size={18} />
-              )}
-            </button>
-          ))}
-        </Modal>
+        <AccountPicker
+          account={account}
+          client={client}
+          select={(p) => switchPlayer(p, true)}
+          close={() => setPopup(null)}
+        />
       )}
       {selected && (
         <MatchDetail

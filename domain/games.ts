@@ -4,7 +4,7 @@ export const players = [
   {
     id: "wind",
     name: "风起长林",
-    tag: "CN1",
+    tag: "10001",
     rank: "璀璨钻石 II",
     lp: 76,
     icon: "Yasuo",
@@ -14,7 +14,7 @@ export const players = [
   {
     id: "mist",
     name: "青雾",
-    tag: "CN1",
+    tag: "01234",
     rank: "流光翡翠 I",
     lp: 53,
     icon: "Fiora",
@@ -24,7 +24,7 @@ export const players = [
   {
     id: "moon",
     name: "晚风听月",
-    tag: "CN1",
+    tag: "31007",
     rank: "璀璨钻石 III",
     lp: 30,
     icon: "Kaisa",
@@ -34,7 +34,7 @@ export const players = [
   {
     id: "tide",
     name: "潮汐回声",
-    tag: "CN1",
+    tag: "50086",
     rank: "超凡大师",
     lp: 112,
     icon: "Nami",
@@ -42,7 +42,19 @@ export const players = [
     main: "辅助",
   },
 ] as const;
-export type Player = (typeof players)[number];
+export type DemoPlayer = (typeof players)[number];
+export type LocalPlayer = {
+  id: string;
+  name: string;
+  tag: string;
+  level: number | null;
+  profileIconId: number | null;
+  avatar: string | null;
+};
+export type Player = DemoPlayer | LocalPlayer;
+export function isLocalPlayer(p: Player): p is LocalPlayer {
+  return "profileIconId" in p;
+}
 export const items: Record<number, string> = {
   1056: "多兰之戒",
   1055: "多兰之刃",
@@ -210,7 +222,7 @@ function build(id: string, role: Role, variant: boolean) {
 }
 
 // Deterministic match feed for testing the login adapter without account credentials.
-export function demoGames(player: Player) {
+export function demoGames(player: DemoPlayer) {
   let seed = player.level;
   const sample = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;

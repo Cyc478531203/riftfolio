@@ -1,4 +1,5 @@
 import vinext from "vinext";
+import { leaguePlugin } from "./scripts/league/plugin";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
@@ -39,12 +40,18 @@ const localBindingConfig = {
 
 export default defineConfig(async ({ command }) => {
   configureToolEnvironment(process.cwd());
+  const league =
+    command === "serve" &&
+    !managedLinux &&
+    process.env.RIFTFOLIO_LOCAL_LEAGUE === "1";
 
   // Wrangler snapshots its log path while the Cloudflare plugin is imported.
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    define: { __LOCAL_LEAGUE__: JSON.stringify(league) },
     server: {
+      ...(league ? { host: "127.0.0.1", strictPort: true, cors: false } : {}),
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }
         : {}),
@@ -53,6 +60,7 @@ export default defineConfig(async ({ command }) => {
         : {}),
     },
     plugins: [
+      league && leaguePlugin(),
       vinext(),
       sites({ mockAuth: !managedLinux }),
       connectorPreview(),
