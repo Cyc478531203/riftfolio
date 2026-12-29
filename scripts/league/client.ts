@@ -100,7 +100,11 @@ export function sessionReader() {
   };
 }
 
+export const historyRoute =
+  "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
+
 export type ClientRoute =
+  | typeof historyRoute
   | "/lol-summoner/v1/current-summoner"
   | `/lol-game-data/assets/v1/profile-icons/${number}.jpg`;
 export function readClient(
@@ -108,9 +112,10 @@ export function readClient(
   ca: string,
   path: ClientRoute,
 ): Promise<Buffer | null> {
-  // Only these two GET routes can be called. Don't forward request headers or redirects.
+  // Only these fixed GET routes can be called. Don't forward request headers or redirects.
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
+    path !== historyRoute &&
     !/^\/lol-game-data\/assets\/v1\/profile-icons\/\d+\.jpg$/.test(path)
   )
     throw Error("Unexpected route");

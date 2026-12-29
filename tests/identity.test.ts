@@ -133,6 +133,7 @@ test("profile updates on icon change, client switch, logout and disconnect", asy
   const changed = await read();
   assert.ok(changed.state === "connected");
   assert.equal(first.player.id, changed.player.id);
+  assert.equal(first.epoch, changed.epoch);
   assert.notEqual(changed.player.avatar, first.player.avatar);
   data = { ...data, puuid: "another", gameName: "玩家乙", profileIconId: 7 };
   const second = await read();
@@ -143,6 +144,12 @@ test("profile updates on icon change, client switch, logout and disconnect", asy
   assert.deepEqual(await read(), { state: "waiting" });
   connected = false;
   assert.deepEqual(await read(), { state: "offline" });
+  connected = true;
+  data = sample;
+  const again = await read();
+  assert.ok(again.state === "connected");
+  assert.equal(again.player.id, first.player.id);
+  assert.notEqual(again.epoch, first.epoch);
 });
 test("ambiguous clients and certificate failures do not expose details or start a request", async () => {
   const fail = async () => {

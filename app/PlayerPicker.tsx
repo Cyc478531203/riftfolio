@@ -1,12 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Check,
-  ChevronRight,
-  Monitor,
-  Search,
-  UserRound,
-  X,
-} from "lucide-react";
+import { ChevronRight, Monitor, Search, UserRound, X } from "lucide-react";
 import {
   players,
   isLocalPlayer,
@@ -16,7 +9,7 @@ import {
 import {
   matchesIdentity,
   splitIdentity,
-  type ClientStatus,
+  type ClientView,
 } from "@/domain/identity";
 import { searchHeroes } from "@/domain/champions";
 import { Modal, Portrait } from "./ui";
@@ -77,8 +70,8 @@ export function Finder({
   const nameField = useRef<HTMLInputElement>(null);
   const tagField = useRef<HTMLInputElement>(null);
   const invalid = !!tag && !/^[0-9]+$/.test(tag);
-  const found: Player[] = (local ? [local, ...players] : [...players]).filter(
-    (p) => matchesIdentity(p, name, tag),
+  const found: Player[] = (local ? [local, ...players] : []).filter((p) =>
+    matchesIdentity(p, name, tag),
   );
   const heroes = tag ? [] : searchHeroes(name).slice(0, 6);
   function changeName(value: string) {
@@ -163,6 +156,11 @@ export function Finder({
           编号只支持数字。含字母的账号可以只搜玩家名。
         </p>
       )}
+      {!local && (
+        <p className="clientState">
+          连接已登录的客户端后可查玩家战绩。英雄搜索仍可使用。
+        </p>
+      )}
       {found.length > 0 && <h3>玩家</h3>}
       {found.map((p) => (
         <button
@@ -171,7 +169,7 @@ export function Finder({
           onClick={() => select(p)}
         >
           <Identity player={p} />
-          <small>{isLocalPlayer(p) ? "本机登录" : p.rank}</small>
+          <small>{isLocalPlayer(p) ? "本机登录" : "演示 · " + p.rank}</small>
           <ChevronRight size={16} />
         </button>
       ))}
@@ -188,73 +186,57 @@ export function Finder({
       ))}
       {!found.length && !heroes.length && !invalid && (
         <p className="empty">
-          未找到匹配结果。当前可搜索演示玩家{local ? "和本机账号" : ""}。
+          {local
+            ? "未找到匹配结果。目前支持本机账号与演示玩家。"
+            : "未找到匹配英雄。"}
         </p>
       )}
     </Modal>
   );
 }
 
-const messages = {
-  offline: "等待本机英雄联盟客户端启动",
-  waiting: "等待客户端完成登录",
-  unavailable: "暂时无法读取本机资料，将自动重试",
-  multiple: "检测到多个客户端，请指定游戏目录",
-  certificate: "无法验证客户端证书，请检查本机连接",
-  connected: "正在读取本机登录资料",
+export const messages = {
+  checking: "正在检测客户端",
+  browser: "当前网页未连接本机助手",
+  offline: "未检测到英雄联盟客户端",
+  waiting: "尚未登录英雄联盟客户端",
+  unavailable: "暂时无法读取本机账号",
+  multiple: "检测到多个客户端",
+  certificate: "无法验证客户端证书",
+  connected: "本机客户端已连接",
 };
 
 export function AccountPicker({
   client,
-  account,
   select,
   close,
 }: {
-  client: ClientStatus | null;
-  account: Player;
+  client: ClientView;
   select: (p: Player) => void;
   close: () => void;
 }) {
   return (
-    <Modal title="切换账号" close={close}>
-      {client && (
-        <>
-          <h3>
-            <Monitor size={17} />
-            本机客户端
-          </h3>
-          {client.state === "connected" ? (
-            <button
-              className="found playerOption"
-              onClick={() => select(client.player)}
-            >
-              <Identity player={client.player} />
-              <small>跟随登录</small>
-              {account.id === client.player.id ? (
-                <Check size={18} />
-              ) : (
-                <ChevronRight size={16} />
-              )}
-            </button>
-          ) : (
-            <p className="clientState" role="status">
-              {messages[client.state]}
-            </p>
-          )}
-        </>
-      )}
-      <h3>演示账号</h3>
-      {players.map((p) => (
+    <Modal title="客户端状态" close={close}>
+      <h3>
+        <Monitor size={17} />
+        {messages[client.state]}
+      </h3>
+      {client.state === "connected" ? (
         <button
-          key={p.id}
           className="found playerOption"
-          onClick={() => select(p)}
+          onClick={() => select(client.player)}
         >
-          <Identity player={p} />
-          <small>主玩{p.main}</small>
-          {p.id === account.id ? <Check size={18} /> : <UserRound size={18} />}
+          <Identity player={client.player} />
+          <small>我的战绩</small>
+          <ChevronRight size={16} />
         </button>
-      ))}
+      ) : (
+        <p className="clientState">
+          {client.state === "browser"
+            ? "请在运行本机助手的电脑上打开本地预览。"
+            : "请在本机登录游戏，页面会自动检测账号。"}
+        </p>
+      )}
     </Modal>
   );
 }

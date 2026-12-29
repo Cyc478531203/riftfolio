@@ -1,11 +1,11 @@
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb } from "@/db";
-import { records } from "@/db/schema";
+import { recordsFor, storeRecord } from "@/db/repository";
 import { getChatGPTUser } from "@/app/chatgpt-auth";
 
 export const dynamic = "force-dynamic";
+declare const __RIFT_STANDALONE__: boolean;
 async function identity(request: Request) {
+  if (__RIFT_STANDALONE__) return null;
   const user = await getChatGPTUser();
   if (user) return "site:" + user.userId;
   const url = new URL(request.url);
@@ -16,10 +16,7 @@ async function identity(request: Request) {
 export async function GET(req: Request) {
   const owner = await identity(req);
   if (!owner) return new Response(null, { status: 401 });
-  const rows = await getDb()
-    .select()
-    .from(records)
-    .where(eq(records.owner, owner));
+  const rows = await recordsFor(owner);
   return Response.json(
     Object.fromEntries(rows.map((row) => [row.key, row.value])),
     { headers: { "Cache-Control": "private, no-store" } },
@@ -38,12 +35,6 @@ export async function POST(req: Request) {
   if (!payload.success) return new Response(null, { status: 400 });
   const { key, value } = payload.data;
   const updated = Date.now();
-  await getDb()
-    .insert(records)
-    .values({ owner, key, value, updated })
-    .onConflictDoUpdate({
-      target: [records.owner, records.key],
-      set: { value, updated },
-    });
+  await storeRecord(owner, key, value, updated);
   return Response.json({ ok: true });
 }

@@ -1,18 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Monitor,
-  ChevronDown,
-  ChevronRight,
-  RefreshCw,
-  Search,
-  X,
-} from "lucide-react";
+import { Monitor, ChevronDown, UserRound, Search, X } from "lucide-react";
 import {
   byLane,
   demoGames,
-  players,
   type Game,
   type DemoPlayer,
   isLocalPlayer,
@@ -24,7 +16,8 @@ import { type Section, WorkspaceContext } from "./context";
 import { Lanes, Select, MatchDetail } from "./ui";
 import { Finder, AccountPicker, PlayerPortrait } from "./PlayerPicker";
 import { useLocalClient } from "./useLocalClient";
-import type { ClientStatus } from "@/domain/identity";
+import { ClientMatches, LockedMatches } from "./ClientMatches";
+import { readRecords, writeRecord } from "./records";
 import { Overview } from "./Overview";
 import { Archive, Research } from "./Research";
 import { Draft } from "./Draft";
@@ -37,70 +30,53 @@ const sections: Section[] = [
   "BP 沙盘",
   "版本动态",
 ];
-function deviceHeaders() {
-  const id = localStorage.getItem("rift-device") || crypto.randomUUID();
-  localStorage.setItem("rift-device", id);
-  return { "x-rift-device": id };
-}
+const guest = { id: "guest", name: "访客" };
+const emptyGames: Game[] = [];
+
 export default function Page() {
-  const client = useLocalClient();
-  const local = client?.state === "connected" ? client.player : null;
-  const [saved, setSaved] = useState<DemoPlayer>(players[0]);
-  const [demoOnly, setDemoOnly] = useState(false);
-  useEffect(() => {
-    const active = players.find(
-      (p) => p.id === localStorage.getItem("rift-account"),
-    );
-    if (active) setSaved(active);
-  }, []);
-  const account = local && !demoOnly ? local : saved;
-  function login(p: Player) {
-    if (isLocalPlayer(p)) setDemoOnly(false);
-    else {
-      setSaved(p);
-      localStorage.setItem("rift-account", p.id);
-      setDemoOnly(!!local);
-    }
-  }
-  // A change of account clears the open match and any account-specific draft.
+  const connection = useLocalClient();
+  const { client } = connection;
+  const [section, setSection] = useState<Section>("个人概览");
   return (
-    <Session key={account.id} account={account} client={client} login={login} />
+    <Session
+      key={client.state === "connected" ? client.epoch : guest.id}
+      connection={connection}
+      section={section}
+      setSection={setSection}
+    />
   );
 }
 
 function Session({
-  account,
-  client,
-  login,
+  connection: { client, busy, retry, session, refreshHistory },
+  section,
+  setSection,
 }: {
-  account: Player;
-  client: ClientStatus | null;
-  login: (p: Player) => void;
+  connection: ReturnType<typeof useLocalClient>;
+  section: Section;
+  setSection: (page: Section) => void;
 }) {
-  const [section, setSection] = useState<Section>("个人概览");
+  const account = client.state === "connected" ? client.player : null;
   const [viewed, setViewed] = useState<DemoPlayer | null>(null);
-  const player = viewed ?? account;
-  const localProfile = isLocalPlayer(player);
-  const [role, setRole] = useState<Role>(
-    isLocalPlayer(account) ? "中单" : account.main,
-  );
+  const demo = account ? viewed : null;
+  const history = section === "个人概览" || section === "对局档案";
+  const retained = !account && history ? session.snapshot : null;
+  const player = demo ?? account ?? retained?.player;
+  const owner = account?.id ?? guest.id;
+  const [role, setRole] = useState<Role>("中单");
   const [count, setCount] = useState(20);
-  const [games, setGames] = useState<Game[]>(() =>
-    isLocalPlayer(account) ? [] : demoGames(account),
-  );
+  // Example data is only shown on explicit selection from a logged-in search.
+  const games = useMemo(() => (demo ? demoGames(demo) : emptyGames), [demo]);
   const [selected, setSelected] = useState<Game | null>(null);
   const [activeHero, setActiveHero] = useState<string>("");
   const [opponent, setOpponent] = useState("");
   const [popup, setPopup] = useState<"search" | "account" | null>(null);
-  const [status, setStatus] = useState("同步中");
-  const [pending, setPending] = useState(!isLocalPlayer(account));
   const [records, setRecords] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
   const [online, setOnline] = useState(false);
   const [patches, setPatches] = useState<Patch[]>(snapshots);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [checked, setChecked] = useState(0);
-  const requestId = useRef(0);
   const { current, previous } = useMemo(
     () => byLane(games, role, count),
     [games, role, count],
@@ -125,50 +101,11 @@ function Session({
     setActiveHero(id);
     setOpponent(enemy);
   }
-  async function sync(p: DemoPlayer, manual = false) {
-    const id = ++requestId.current;
-    setPending(true);
-    try {
-      const response = await fetch("/api/profile?id=" + p.id, {
-        cache: "no-store",
-      });
-      if (!response.ok) throw Error();
-      const data = (await response.json()) as { games: Game[]; added: number };
-      if (requestId.current !== id) return;
-      setGames(data.games);
-      setStatus("已同步 " + data.games.length + " 场");
-      if (manual)
-        notify(
-          data.added ? "已新增 " + data.added + " 场" : "演示战绩已是最新",
-        );
-    } catch {
-      if (requestId.current !== id) return;
-      setGames(demoGames(p));
-      setStatus("离线演示");
-      if (manual) notify("数据库暂时无法连接，已显示本地样本");
-    } finally {
-      if (requestId.current === id) setPending(false);
-    }
-  }
-  function switchPlayer(p: Player, makeAccount = false) {
+  function switchPlayer(p: Player) {
+    if (!account) return;
     navigate("个人概览");
-    if (makeAccount || isLocalPlayer(p)) {
-      login(p);
-      // A different account mounts a new session that handles its own first sync.
-      if (p.id !== account.id) return;
-    }
-    if (isLocalPlayer(p)) {
-      ++requestId.current;
-      setViewed(null);
-      setGames([]);
-      setPending(false);
-      setRole("中单");
-    } else {
-      setViewed(p.id === account.id ? null : p);
-      setRole(p.main);
-      setGames(demoGames(p));
-      void sync(p);
-    }
+    setViewed(isLocalPlayer(p) ? null : p);
+    setRole(isLocalPlayer(p) ? "中单" : p.main);
   }
   async function refresh() {
     setChecking(true);
@@ -190,15 +127,11 @@ function Session({
     }
   }
   useEffect(() => {
-    if (!isLocalPlayer(account)) void sync(account);
-    fetch("/api/records", { headers: deviceHeaders() })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json() as Promise<Record<string, string>>;
-      })
+    void readRecords(owner)
       .then((data) => setRecords((old) => ({ ...data, ...old })))
-      .catch(() => notify("暂时无法读取云端笔记"));
-    void refresh();
+      .catch(() => notify("暂时无法读取已保存的内容"));
+    // Cancel the initial request if this identity unmounts before polling starts.
+    const initial = setTimeout(refresh, 0);
     const poll = setInterval(refresh, 900000);
     const keyboard = (event: KeyboardEvent) => {
       if (
@@ -214,44 +147,35 @@ function Session({
     };
     window.addEventListener("keydown", keyboard);
     return () => {
+      clearTimeout(initial);
       clearInterval(poll);
       clearTimeout(timer.current);
       window.removeEventListener("keydown", keyboard);
     };
-  }, []);
+  }, [owner]);
   async function save(key: string, value: string) {
     try {
-      const response = await fetch("/api/records", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...deviceHeaders() },
-        body: JSON.stringify({ key: account.id + ":" + key, value }),
-      });
-      if (!response.ok) throw Error();
-      setRecords((old) => ({ ...old, [account.id + ":" + key]: value }));
-      notify("已保存");
+      await writeRecord(owner, key, value);
+      setRecords((old) => ({ ...old, [key]: value }));
+      notify(owner === "guest" ? "已保存在此浏览器" : "已保存");
       return true;
     } catch {
       notify("保存失败，请检查连接后重试");
       return false;
     }
   }
-  const personal = Object.fromEntries(
-    Object.entries(records)
-      .filter(([key]) => key.startsWith(account.id + ":"))
-      .map(([key, value]) => [key.slice(account.id.length + 1), value]),
-  );
   const overview = section === "个人概览";
-  const isSelf = player.id === account.id;
+  const localProfile = player && isLocalPlayer(player);
   return (
     <WorkspaceContext.Provider
       value={{
-        player,
+        player: demo ?? account ?? guest,
         role,
         count,
         current,
         previous,
         games,
-        records: personal,
+        records,
         save,
         navigate,
         study,
@@ -289,15 +213,19 @@ function Session({
           <button
             className="account"
             onClick={() => setPopup("account")}
-            aria-label="切换账号"
+            aria-label="客户端状态"
           >
-            <PlayerPortrait player={account} size={34} />
+            {account ? (
+              <PlayerPortrait player={account} size={34} />
+            ) : (
+              <UserRound size={21} />
+            )}
             <ChevronDown size={15} />
           </button>
         </div>
       </div>
       <main className="wrap">
-        {overview ? (
+        {overview && player ? (
           <section className="banner">
             <div className="identity">
               <div className="avatar">
@@ -316,8 +244,16 @@ function Session({
                       本机客户端
                     </div>
                     <div className="server">
-                      <span className="liveDot" />
-                      已连接 · 自动同步资料
+                      {retained ? (
+                        <span className="connectionHint">
+                          上次登录 · 仅供回看
+                        </span>
+                      ) : (
+                        <>
+                          <span className="liveDot" />
+                          已连接 · 自动同步资料
+                        </>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -327,101 +263,76 @@ function Session({
                       {player.rank}
                       <i /> {player.lp} 胜点
                     </div>
-                    <div className="server">
-                      艾欧尼亚 <i /> {isSelf ? "演示账号" : "演示玩家"}
-                      {client && client.state !== "connected" && isSelf && (
-                        <span className="connectionHint">
-                          {client.state === "offline" ||
-                          client.state === "waiting"
-                            ? "等待本机登录"
-                            : "本机未连接"}
-                        </span>
-                      )}
-                    </div>
+                    <div className="server">演示玩家 · 虚构战绩</div>
                   </>
                 )}
               </div>
             </div>
-            <div className="sync">
-              {localProfile ? (
-                <button onClick={() => setPopup("account")}>
-                  切换账号 <ChevronDown size={16} />
+            {demo && account && (
+              <div className="sync">
+                <button onClick={() => switchPlayer(account)}>
+                  返回我的战绩
                 </button>
-              ) : (
-                <>
-                  <button
-                    onClick={() =>
-                      isSelf ? sync(player, true) : switchPlayer(account)
-                    }
-                    disabled={pending}
-                  >
-                    <RefreshCw size={15} className={pending ? "spin" : ""} />
-                    {isSelf ? "更新战绩" : "返回我的档案"}
-                  </button>
-                  <span>{pending ? "正在同步" : status}</span>
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </section>
         ) : (
           <div className="sectionHeading">
             <h1>{section}</h1>
-            <button className="plain" onClick={() => setPopup("search")}>
-              <PlayerPortrait player={player} size={26} />
-              {player.name} · {localProfile ? "本机" : "演示"}
-              <ChevronDown size={15} />
-            </button>
+            {player && (
+              <button className="plain" onClick={() => setPopup("search")}>
+                <PlayerPortrait player={player} size={26} />
+                {player.name} ·{" "}
+                {retained ? "上次登录" : localProfile ? "本机" : "演示"}
+                <ChevronDown size={15} />
+              </button>
+            )}
           </div>
         )}
-        {section !== "BP 沙盘" &&
-          section !== "版本动态" &&
-          (!localProfile || section === "英雄研究") && (
-            <div className="filters">
-              <Lanes
-                role={role}
-                setRole={(r) => {
-                  setRole(r);
-                  setActiveHero("");
-                  setOpponent("");
-                }}
-              />
-              {!localProfile && (
-                <div className="ranges">
-                  {overview && (
-                    <span className="filterHint">仅统计{role}对局</span>
-                  )}
-                  <Select
-                    label="统计场次"
-                    options={["近 10 场", "近 20 场", "近 30 场"]}
-                    value={"近 " + count + " 场"}
-                    change={(v) => setCount(Number(v.split(" ")[1]))}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        {localProfile && (overview || section === "对局档案") && (
-          <section className="panel clientMatches">
-            <h2>个人战绩</h2>
-            <p>当前调试仅同步本机账号资料，尚未导入真实对局。</p>
-            <button className="secondary" onClick={() => setPopup("account")}>
-              切换到演示账号查看战绩
-            </button>
-          </section>
+        {(section === "英雄研究" || (history && demo)) && (
+          <div className="filters">
+            <Lanes
+              role={role}
+              setRole={(r) => {
+                setRole(r);
+                setActiveHero("");
+                setOpponent("");
+              }}
+            />
+            {demo && (
+              <div className="ranges">
+                {overview && (
+                  <span className="filterHint">仅统计{role}对局</span>
+                )}
+                <Select
+                  label="统计场次"
+                  options={["近 10 场", "近 20 场", "近 30 场"]}
+                  value={"近 " + count + " 场"}
+                  change={(v) => setCount(Number(v.split(" ")[1]))}
+                />
+              </div>
+            )}
+          </div>
         )}
-        {overview && !localProfile && <Overview />}
-        {section === "对局档案" && !localProfile && (
-          <Archive key={player.id + role + count} />
+        {history && !retained && client.state !== "connected" && (
+          <LockedMatches client={client} busy={busy} retry={retry} />
+        )}
+        {history && (account || retained) && !demo && (
+          <ClientMatches session={session} refresh={refreshHistory} />
+        )}
+        {overview && demo && <Overview />}
+        {section === "对局档案" && demo && (
+          <Archive key={demo.id + role + count} />
         )}
         {section === "英雄研究" && (
           <Research
-            key={player.id + role + activeHero + opponent}
+            key={(player?.id ?? owner) + role + activeHero + opponent}
             initial={activeHero}
             opponent={opponent}
           />
         )}
         <div hidden={section !== "BP 沙盘"}>
-          {section === "BP 沙盘" && <Draft key={account.id} />}
+          {section === "BP 沙盘" && <Draft key={owner} />}
         </div>
         {section === "版本动态" && (
           <News
@@ -434,9 +345,11 @@ function Session({
         <footer>
           Riftfolio · 折跃 <span>v0.2.0</span>
           <span>
-            {localProfile
-              ? "本机资料仅供本地调试。"
-              : "玩家与对局为演示数据，分析仅供研究。"}
+            {demo
+              ? "当前展示演示数据。"
+              : account || retained
+                ? "本机战绩仅在当前设备显示。"
+                : "英雄研究、BP 沙盘与版本动态可直接使用。"}
           </span>
           <a
             href="https://github.com/Cyc478531203/riftfolio"
@@ -449,7 +362,7 @@ function Session({
       </main>
       {popup === "search" && (
         <Finder
-          local={client?.state === "connected" ? client.player : null}
+          local={account}
           select={switchPlayer}
           study={study}
           close={() => setPopup(null)}
@@ -457,13 +370,12 @@ function Session({
       )}
       {popup === "account" && (
         <AccountPicker
-          account={account}
           client={client}
-          select={(p) => switchPlayer(p, true)}
+          select={switchPlayer}
           close={() => setPopup(null)}
         />
       )}
-      {selected && (
+      {demo && selected && (
         <MatchDetail
           game={selected}
           close={() => setSelected(null)}
