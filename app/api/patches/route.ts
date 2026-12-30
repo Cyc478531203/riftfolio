@@ -1,3 +1,4 @@
+import { reportPatchIssue } from "@/lib/worker-log";
 import { recentReleases, storeRelease } from "@/db/repository";
 import {
   headlines,
@@ -45,7 +46,7 @@ export async function GET() {
       );
       for (const result of updates) {
         if (result.status !== "fulfilled") {
-          console.warn("公告解析失败", String(result.reason));
+          reportPatchIssue("patch_partial");
           continue;
         }
         const data: Patch = result.value;
@@ -55,8 +56,9 @@ export async function GET() {
         checked = stamp;
       }
       offline = updates[0]?.status !== "fulfilled";
-    } catch (error) {
-      console.warn("国服公告暂时不可用", String(error));
+      if (offline) reportPatchIssue("patch_fallback");
+    } catch {
+      reportPatchIssue("patch_fallback");
       offline = true;
     }
   }

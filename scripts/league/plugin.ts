@@ -1,5 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { recordProfileState } from "../logs/local";
 import type { Plugin } from "vite";
+import { lookupPath } from "../../domain/lookup";
+import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
 import { profilePath, historyPath } from "../../domain/identity";
 import { createProfileReader } from "./profile";
@@ -9,7 +12,9 @@ export function localOnly(req: IncomingMessage) {
   const host = "127.0.0.1:" + socket.localPort;
   return (
     req.method === "GET" &&
-    (req.url === profilePath || req.url === historyPath) &&
+    (req.url === profilePath ||
+      req.url === historyPath ||
+      req.url === lookupPath) &&
     headers.host === host &&
     socket.remoteAddress === "127.0.0.1" &&
     headers["x-riftfolio-local"] === "1" &&
@@ -18,25 +23,14 @@ export function localOnly(req: IncomingMessage) {
   );
 }
 
-export function profileMiddleware(
+export function localReads(
   read = createProfileReader(),
   history = createHistoryReader(),
+  lookup = createLookupReader(),
 ) {
-  return async (
-    req: IncomingMessage,
-    res: ServerResponse,
-    next: () => void,
-  ) => {
-    if (!req.url?.startsWith(profilePath) && !req.url?.startsWith(historyPath))
-      return next();
-    res.setHeader("Cache-Control", "private, no-store");
-    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    if (!localOnly(req)) {
-      res.writeHead(403).end();
-      return;
-    }
-    if (req.url === historyPath) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    if (req.url === historyPath || req.url === lookupPath) {
       const expected = req.headers["x-rift-account"];
       if (
         typeof expected !== "string" ||
@@ -45,18 +39,51 @@ export function profileMiddleware(
         res.writeHead(401).end();
         return;
       }
+      if (req.url === lookupPath) {
+        const input = req.headers["x-rift-search"];
+        let query: unknown;
+        try {
+          if (typeof input === "string" && input.length <= 1024)
+            query = JSON.parse(decodeURIComponent(input));
+        } catch {
+          /* handled as invalid input */
+        }
+        const result = await lookup(expected, query);
+        res
+          .writeHead(result.status)
+          .end(result.status === 200 ? JSON.stringify(result.data) : undefined);
+        return;
+      }
       const result = await history(expected);
       if (result.status !== 200) {
         res.writeHead(result.status).end();
         return;
       }
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.end(JSON.stringify({ games: result.games }));
       return;
     }
     const result = await read();
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    recordProfileState(res, result.state);
     res.end(JSON.stringify(result));
+  };
+}
+
+export function profileMiddleware(...sources: Parameters<typeof localReads>) {
+  const serve = localReads(...sources);
+  return async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    next: () => void,
+  ) => {
+    if (!req.url?.startsWith("/__riftfolio/league/")) return next();
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!localOnly(req)) {
+      res.writeHead(403).end();
+      return;
+    }
+    await serve(req, res);
   };
 }
 

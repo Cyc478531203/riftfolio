@@ -1,13 +1,28 @@
 import { z } from "zod";
 import type { RecentMatch } from "../../domain/history";
 import { publicProfile } from "./profile";
-import { historyRoute, readClient, riotRoot, sessionReader } from "./client";
+import {
+  historyRoute,
+  type ClientRoute,
+  readClient,
+  riotRoot,
+  sessionReader,
+} from "./client";
 
 const count = z.number().int().nonnegative().safe();
 const match = z.object({
   gameCreation: count.positive(),
   gameDuration: count.positive(),
   queueId: count,
+  gameType: z.string().optional(),
+  isCustomGame: z.boolean().optional(),
+  participantIdentities: z
+    .array(
+      z.object({
+        player: z.object({ puuid: z.string().optional() }).nullish(),
+      }),
+    )
+    .optional(),
   participants: z
     .array(
       z.object({
@@ -23,19 +38,41 @@ const match = z.object({
     .length(1),
 });
 
-export function recentMatches(payload: unknown): RecentMatch[] | null {
+export function recentMatches(
+  payload: unknown,
+  publicTarget?: string,
+): RecentMatch[] | null {
   const page = z
     .object({ games: z.object({ games: z.array(z.unknown()) }) })
     .safeParse(payload);
   if (!page.success) return null;
   const rows = page.data.games.games;
   const result: RecentMatch[] = [];
+  let excluded = 0;
   for (const row of rows) {
     // This endpoint returns only the active participant. Never infer who
     // the player is from the order of a full roster.
     const parsed = match.safeParse(row);
     if (!parsed.success) continue;
     const { gameCreation, gameDuration, queueId, participants } = parsed.data;
+    if (publicTarget) {
+      const {
+        gameType,
+        isCustomGame,
+        participantIdentities: identities,
+      } = parsed.data;
+      if (!queueId || isCustomGame || gameType !== "MATCHED_GAME") {
+        excluded++;
+        continue;
+      }
+      if (
+        identities &&
+        (identities.length > 1 ||
+          (identities[0]?.player?.puuid &&
+            identities[0].player.puuid !== publicTarget))
+      )
+        continue;
+    }
     const self = participants[0];
     result.push({
       started: gameCreation,
@@ -45,19 +82,21 @@ export function recentMatches(payload: unknown): RecentMatch[] | null {
       ...self.stats,
     });
   }
-  if (rows.length && !result.length) return null;
+  if (rows.length > excluded && !result.length) return null;
   return result.sort((a, b) => b.started - a.started).slice(0, 20);
 }
 
 type HistoryResult =
   | { status: 200; games: RecentMatch[] }
   | { status: 401 | 503 };
-export function createHistoryReader(
+export type LocalRead = (route: ClientRoute) => Promise<Buffer | null>;
+export function withAccount<T>(
+  task: (read: LocalRead) => Promise<T>,
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
 ) {
-  return async (expected: string): Promise<HistoryResult> => {
+  return async (expected: string): Promise<T | { status: 401 | 503 }> => {
     try {
       const session = await discover();
       if (!session || session === "multiple") return { status: 401 };
@@ -71,11 +110,9 @@ export function createHistoryReader(
         return raw && publicProfile(JSON.parse(raw.toString("utf8")))?.id;
       };
       // The header is only a stale-view guard. The client, never the
-      // browser, determines the account and the fixed history endpoint.
+      // browser, determines the signed-in account for both local reads.
       if ((await currentId()) !== expected) return { status: 401 };
-      const raw = await read(session, ca, historyRoute);
-      const games = raw && recentMatches(JSON.parse(raw.toString("utf8")));
-      if (!games) return { status: 503 };
+      const result = await task((route) => read(session, ca, route));
       const active = await discover();
       if (
         !active ||
@@ -85,9 +122,25 @@ export function createHistoryReader(
         (await currentId()) !== expected
       )
         return { status: 401 };
-      return { status: 200, games };
+      return result;
     } catch {
       return { status: 503 };
     }
   };
+}
+export function createHistoryReader(
+  discover = sessionReader(),
+  root = riotRoot,
+  read = readClient,
+) {
+  return withAccount<HistoryResult>(
+    async (get) => {
+      const raw = await get(historyRoute);
+      const games = raw && recentMatches(JSON.parse(raw.toString("utf8")));
+      return games ? { status: 200, games } : { status: 503 };
+    },
+    discover,
+    root,
+    read,
+  );
 }

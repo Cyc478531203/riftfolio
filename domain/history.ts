@@ -1,4 +1,4 @@
-// Only the signed-in player's summary may cross the loopback boundary.
+// Only the selected player's summary may cross a data source boundary.
 export interface RecentMatch {
   started: number;
   seconds: number;

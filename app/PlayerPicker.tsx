@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Monitor, Search, UserRound, X } from "lucide-react";
 import {
   players,
@@ -12,6 +12,15 @@ import {
   type ClientView,
 } from "@/domain/identity";
 import { searchHeroes } from "@/domain/champions";
+import {
+  parseQuery,
+  regions,
+  sameID,
+  type Lookup,
+  type Query,
+  type Region,
+} from "@/domain/lookup";
+import type { useLocalClient } from "./useLocalClient";
 import { Modal, Portrait } from "./ui";
 
 export function PlayerPortrait({
@@ -59,17 +68,60 @@ export function Finder({
   study,
   close,
   local,
+  lookup,
+  show,
+  pair,
 }: {
   select: (player: Player) => void;
   study: (id: string) => void;
   close: () => void;
   local: LocalPlayer | null;
+  lookup: ReturnType<typeof useLocalClient>["lookup"];
+  show: (query: Query, data: Lookup) => void;
+  pair?: () => void;
 }) {
   const [name, setName] = useState("");
   const [tag, setTag] = useState("");
   const nameField = useRef<HTMLInputElement>(null);
   const tagField = useRef<HTMLInputElement>(null);
-  const invalid = !!tag && !/^[0-9]+$/.test(tag);
+  const [region, setRegion] = useState<Region>(local ? "local" : "cn");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  function reset() {
+    pending.current?.abort();
+    setBusy(false);
+    setError("");
+  }
+  const invalid = !!tag && !/^[0-9a-zA-Z]{1,5}$/.test(tag);
+  async function search() {
+    if (busy) return;
+    const query = parseQuery({ name, tag, region });
+    if (!query) {
+      setError("请填写玩家名和 # 后的编号。");
+      return;
+    }
+    if (query.region === "local" && local && sameID(local, query))
+      return select(local);
+    const controller = new AbortController();
+    pending.current = controller;
+    setError("");
+    setBusy(true);
+    try {
+      const data = await lookup(query, controller.signal);
+      if (!controller.signal.aborted) show(query, data);
+    } catch (err) {
+      if (!controller.signal.aborted)
+        setError(
+          err instanceof Error && err.name === "Error"
+            ? err.message
+            : "连接失败，请检查网络后重试。",
+        );
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
   const found: Player[] = (local ? [local, ...players] : []).filter((p) =>
     matchesIdentity(p, name, tag),
   );
@@ -85,12 +137,12 @@ export function Finder({
   return (
     <Modal title="查找玩家或英雄" close={close}>
       <form
+        onChange={reset}
         className="searchField identitySearch"
         onSubmit={(e) => {
           e.preventDefault();
-          if (invalid) return;
-          if (found.length === 1) select(found[0]);
-          else if (!found.length && heroes.length) study(heroes[0].id);
+          if (!tag && heroes.length) study(heroes[0].id);
+          else void search();
         }}
         noValidate
       >
@@ -116,10 +168,8 @@ export function Finder({
         <input
           ref={tagField}
           className="tagField"
-          aria-label="数字编号"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          placeholder="数字编号"
+          aria-label="玩家编号"
+          placeholder="编号"
           autoComplete="off"
           value={tag}
           aria-invalid={invalid}
@@ -142,6 +192,7 @@ export function Finder({
             className="icon"
             aria-label="清空搜索"
             onClick={() => {
+              reset();
               setName("");
               setTag("");
               nameField.current?.focus();
@@ -151,14 +202,53 @@ export function Finder({
           </button>
         )}
       </form>
-      {invalid && (
-        <p className="tagError" role="alert">
-          编号只支持数字。含字母的账号可以只搜玩家名。
-        </p>
-      )}
-      {!local && (
-        <p className="clientState">
-          连接已登录的客户端后可查玩家战绩。英雄搜索仍可使用。
+      <div className="lookupActions queryOptions">
+        <label>
+          大区
+          <select
+            aria-label="战绩大区"
+            value={region}
+            onChange={(e) => {
+              reset();
+              setRegion(e.target.value as Region);
+            }}
+          >
+            {Object.entries(regions)
+              .filter(([key]) => key !== "local" || local)
+              .map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button
+          className="primary"
+          type="button"
+          disabled={busy || invalid || !name.trim() || !tag}
+          onClick={() => void search()}
+        >
+          {busy ? "查询中…" : "查询战绩"}
+        </button>
+      </div>
+      {invalid || error ? (
+        <div role="alert" className="lookupError">
+          <p className="tagError">
+            {invalid ? "编号最多 5 位，可使用数字和英文字母。" : error}
+          </p>
+          {pair && !invalid && region === "cn" && (
+            <button className="secondary" onClick={pair}>
+              连接本机助手
+            </button>
+          )}
+        </div>
+      ) : (
+        <p role="status" className="queryHint">
+          {busy
+            ? "正在查询公开对局…"
+            : region === "local"
+              ? "在当前客户端大区查询公开战绩。"
+              : "可粘贴「青雾#01234」。查询时会将 ID 发送至所选大区的数据服务。"}
         </p>
       )}
       {found.length > 0 && <h3>玩家</h3>}
@@ -184,12 +274,8 @@ export function Finder({
           <ChevronRight size={16} />
         </button>
       ))}
-      {!found.length && !heroes.length && !invalid && (
-        <p className="empty">
-          {local
-            ? "未找到匹配结果。目前支持本机账号与演示玩家。"
-            : "未找到匹配英雄。"}
-        </p>
+      {!found.length && !heroes.length && !invalid && !tag && !error && (
+        <p className="empty">未找到匹配英雄。填写编号可查询玩家。</p>
       )}
     </Modal>
   );
@@ -206,12 +292,82 @@ export const messages = {
   connected: "本机客户端已连接",
 };
 
+function PairForm({
+  connect,
+  close,
+}: {
+  connect: ReturnType<typeof useLocalClient>["pairing"]["connect"];
+  close: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  return (
+    <form
+      className="pairForm"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const request = new AbortController();
+        pending.current = request;
+        setBusy(true);
+        setError("");
+        const reason = await connect(
+          code.replace(/[-\s]/g, "").toLowerCase(),
+          request.signal,
+        );
+        if (request.signal.aborted) return;
+        setBusy(false);
+        if (reason) setError(reason);
+        else close();
+      }}
+    >
+      <p>
+        在这台电脑的折跃项目目录运行{" "}
+        <code>
+          {location.origin.includes("127.0.0.1")
+            ? "npm run companion:preview"
+            : "npm run companion"}
+        </code>
+        ，输入窗口里的连接码。浏览器询问时允许访问本地网络。
+      </p>
+      <div className="lookupActions">
+        <input
+          aria-label="助手连接码"
+          placeholder="输入本次连接码"
+          autoComplete="off"
+          spellCheck={false}
+          value={code}
+          maxLength={32}
+          onChange={(e) => setCode(e.target.value)}
+          disabled={busy}
+        />
+        <button className="primary" disabled={busy || !code.trim()}>
+          {busy ? "连接中…" : "连接助手"}
+        </button>
+      </div>
+      <p className="queryHint">
+        无需游戏密码。连接仅在当前页面生效，本机战绩不会上传。
+      </p>
+      {error && (
+        <p className="tagError" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function AccountPicker({
   client,
+  pairing,
   select,
   close,
 }: {
   client: ClientView;
+  pairing: ReturnType<typeof useLocalClient>["pairing"];
   select: (p: Player) => void;
   close: () => void;
 }) {
@@ -230,12 +386,25 @@ export function AccountPicker({
           <small>我的战绩</small>
           <ChevronRight size={16} />
         </button>
+      ) : pairing.canPair ? (
+        <PairForm connect={pairing.connect} close={close} />
       ) : (
         <p className="clientState">
           {client.state === "browser"
-            ? "请在运行本机助手的电脑上打开本地预览。"
+            ? "当前网址不支持本机助手，可使用 ID 查询公开战绩。"
             : "请在本机登录游戏，页面会自动检测账号。"}
         </p>
+      )}
+      {pairing.paired && (
+        <button
+          className="secondary"
+          onClick={() => {
+            pairing.disconnect();
+            close();
+          }}
+        >
+          断开助手并清除本机战绩
+        </button>
       )}
     </Modal>
   );

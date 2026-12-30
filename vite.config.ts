@@ -1,4 +1,5 @@
 import vinext from "vinext";
+import { runtimeLogPlugin } from "./scripts/logs/local";
 import { leaguePlugin } from "./scripts/league/plugin";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
@@ -59,15 +60,23 @@ export default defineConfig(async ({ command }) => {
       __RIFT_STANDALONE__: JSON.stringify(standalone),
     },
     server: {
+      // Vite compiles the deny list before configResolved. Retain its defaults.
+      fs: {
+        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/logs/**"],
+      },
+      watch: {
+        ignored: ["**/logs/**"],
+        ...(isCodexSeatbeltSandbox
+          ? { useFsEvents: false, usePolling: true }
+          : {}),
+      },
       ...(league ? { host: "127.0.0.1", strictPort: true, cors: false } : {}),
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }
         : {}),
-      ...(isCodexSeatbeltSandbox
-        ? { watch: { useFsEvents: false, usePolling: true } }
-        : {}),
     },
     plugins: [
+      runtimeLogPlugin(),
       league && leaguePlugin(),
       vinext(),
       !standalone && sites({ mockAuth: !managedLinux }),
@@ -77,7 +86,21 @@ export default defineConfig(async ({ command }) => {
         inspectorPort: false,
         config: {
           ...localBindingConfig,
-          ...(standalone ? { name: "riftfolio" } : {}),
+          ...(standalone
+            ? {
+                name: "riftfolio",
+                observability: {
+                  enabled: true,
+                  logs: {
+                    enabled: true,
+                    invocation_logs: false,
+                    persist: true,
+                    head_sampling_rate: 1,
+                  },
+                  traces: { enabled: false },
+                },
+              }
+            : {}),
           ...(command === "serve"
             ? {
                 services: [

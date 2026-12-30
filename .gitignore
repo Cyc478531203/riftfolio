@@ -20,6 +20,9 @@ next-env.d.ts
 # Test output
 /coverage/
 
+# Local application logs and their rotated copies
+/logs/
+
 # Package-manager logs
 npm-debug.log*
 yarn-debug.log*
