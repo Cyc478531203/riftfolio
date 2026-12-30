@@ -79,6 +79,8 @@ export function logEntry(
       : (status && status >= 400) ||
           [
             "unavailable",
+            "permissions",
+            "noSession",
             "multiple",
             "certificate",
             "aborted",

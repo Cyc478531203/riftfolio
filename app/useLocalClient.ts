@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { profilePath, historyPath, type ClientStatus } from "@/domain/identity";
-import { initialSession, matchSession } from "@/domain/matchSession";
+import {
+  initialSession,
+  matchSession,
+  nextHistoryDelay,
+} from "@/domain/matchSession";
 import type { RecentMatch } from "@/domain/history";
 
 import {
@@ -119,6 +123,12 @@ export function useLocalClient() {
   }, [link]);
   const { client, revision } = session;
   const id = client.state === "connected" ? client.player.id : null;
+  const delay = nextHistoryDelay(session);
+  useEffect(() => {
+    if (delay === null) return;
+    const timer = setTimeout(() => dispatch({ type: "refresh" }), delay);
+    return () => clearTimeout(timer);
+  }, [delay, revision]);
   useEffect(() => {
     if (!id) return;
     const request = new AbortController();

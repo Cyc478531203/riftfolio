@@ -287,6 +287,8 @@ export const messages = {
   offline: "未检测到英雄联盟客户端",
   waiting: "尚未登录英雄联盟客户端",
   unavailable: "暂时无法读取本机账号",
+  permissions: "客户端正在运行，权限不匹配",
+  noSession: "客户端正在运行，连接尚未就绪",
   multiple: "检测到多个客户端",
   certificate: "无法验证客户端证书",
   connected: "本机客户端已连接",
@@ -390,9 +392,13 @@ export function AccountPicker({
         <PairForm connect={pairing.connect} close={close} />
       ) : (
         <p className="clientState">
-          {client.state === "browser"
-            ? "当前网址不支持本机助手，可使用 ID 查询公开战绩。"
-            : "请在本机登录游戏，页面会自动检测账号。"}
+          {client.state === "permissions"
+            ? "游戏权限较高。请优先以普通权限重新打开游戏和折跃，或单独使用经过信任的本机助手。"
+            : client.state === "noSession"
+              ? "请等待客户端加载完成。若持续无法连接，请运行 npm run league:check 查看状态。"
+              : client.state === "browser"
+                ? "当前网址不支持本机助手，可使用 ID 查询公开战绩。"
+                : "请在本机登录游戏，页面会自动检测账号。"}
         </p>
       )}
       {pairing.paired && (

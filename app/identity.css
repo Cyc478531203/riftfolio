@@ -76,6 +76,19 @@
 .clientMatches {
   margin-top: 18px;
 }
+.historySync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  margin: 10px 0 12px;
+  color: var(--quiet);
+  font-size: 0.83rem;
+}
+.historySync time {
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
 .connectionHint {
   font-size: 0.76rem;
   padding: 1px 6px;

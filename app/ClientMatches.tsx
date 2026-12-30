@@ -24,6 +24,10 @@ const guidance = {
   multiple: "请只保留一个客户端，或在本机配置游戏目录。",
   certificate: "请检查本机网络和客户端证书，稍后重试。",
   unavailable: "请确认客户端运行正常，页面会自动重试。",
+  permissions:
+    "游戏的运行权限高于折跃。请优先以普通权限重新打开游戏和折跃，或单独启动受信任的本机助手。无需重新输入账号。",
+  noSession:
+    "检测到游戏进程，尚未取得本机连接。请等待客户端加载完成，页面会自动重试。",
 };
 
 export function LockedMatches({
@@ -111,23 +115,49 @@ export function ClientMatches({
   const { snapshot, status, client } = session;
 
   const retained = client.state !== "connected";
+  const updated =
+    snapshot &&
+    new Date(snapshot.updated).toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   return (
     <MatchList
       result={snapshot?.games}
       loading={status === "loading"}
       refresh={retained ? undefined : refresh}
     >
+      {client.state === "connected" && (
+        <div className="historySync" role="status">
+          <span className="liveDot" />
+          <span>
+            {session.postGame
+              ? "正在等待本局战绩，稍后自动重试"
+              : client.activity === "playing"
+                ? "对局进行中，结束后自动更新"
+                : status === "error"
+                  ? "同步暂时中断，稍后自动重试"
+                  : status === "loading"
+                    ? "正在同步战绩"
+                    : client.activity
+                      ? "赛后自动更新"
+                      : "定时更新战绩"}
+          </span>
+          {updated && (
+            <time dateTime={new Date(snapshot.updated).toISOString()}>
+              上次同步 {updated}
+            </time>
+          )}
+        </div>
+      )}
       {retained && snapshot && (
         <p className="snapshotNotice" role="status">
-          上次登录 ·{" "}
-          {new Date(snapshot.updated).toLocaleTimeString("zh-CN", {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}{" "}
+          上次登录 · {updated}{" "}
           更新。战绩仅保留在此页面。再次登录游戏会更新战绩，刷新或关闭此页会清除记录。
         </p>
       )}
-      {status === "error" && (
+      {status === "error" && !session.postGame && (
         <p role="status">
           暂时无法读取近期对局。
           {snapshot ? "当前显示上次成功读取的战绩。" : "请稍后重试。"}

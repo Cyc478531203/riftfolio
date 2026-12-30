@@ -14,6 +14,8 @@ const labels: Record<string, string> = {
   offline: "客户端未启动",
   waiting: "等待登录",
   unavailable: "客户端不可用",
+  permissions: "客户端权限不匹配",
+  noSession: "本机连接尚未就绪",
   multiple: "多个客户端",
   certificate: "证书校验失败",
   provider_not_configured: "数据源未配置",
