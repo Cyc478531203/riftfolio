@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
 import { sessionReader, readClient, riotRoot } from "./client";
@@ -51,6 +51,7 @@ export function createProfileReader(
   read = readClient,
 ) {
   let ca: string | undefined;
+  let last: { id: string; port: number; epoch: string } | undefined;
   let icon: { id: number; url: string } | undefined;
   async function load(): Promise<ClientStatus> {
     try {
@@ -78,7 +79,10 @@ export function createProfileReader(
         }
         player.avatar = icon?.url ?? null;
       }
-      return { state: "connected", player };
+      if (!last || last.id !== player.id || last.port !== session.port) {
+        last = { id: player.id, port: session.port, epoch: randomUUID() };
+      }
+      return { state: "connected", player, epoch: last.epoch };
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code || "";
       return {
@@ -90,7 +94,12 @@ export function createProfileReader(
   }
   let active: Promise<ClientStatus> | undefined;
   return () =>
-    (active ??= load().finally(() => {
-      active = undefined;
-    }));
+    (active ??= load()
+      .then((result) => {
+        if (result.state !== "connected") last = undefined;
+        return result;
+      })
+      .finally(() => {
+        active = undefined;
+      }));
 }

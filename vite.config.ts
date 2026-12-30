@@ -10,7 +10,11 @@ import { connectorPreview } from "./scripts/vite/connector-preview-plugin.mjs";
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
 
-const { d1, r2 } = hostingConfig;
+const standalone = process.env.RIFTFOLIO_STANDALONE === "1";
+const { d1, r2 } = standalone ? { d1: "DB", r2: null } : hostingConfig;
+const d1Id = standalone ? process.env.RIFTFOLIO_D1_ID : undefined;
+if (d1Id && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(d1Id))
+  throw Error("Invalid RIFTFOLIO_D1_ID");
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
@@ -23,8 +27,9 @@ const localBindingConfig = {
     ? [
         {
           binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          ...(standalone ? { migrations_dir: "../../drizzle" } : {}),
+          database_name: standalone ? "riftfolio-db" : "site-creator-d1",
+          database_id: d1Id || SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
         },
       ]
     : [],
@@ -49,7 +54,10 @@ export default defineConfig(async ({ command }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
-    define: { __LOCAL_LEAGUE__: JSON.stringify(league) },
+    define: {
+      __LOCAL_LEAGUE__: JSON.stringify(league),
+      __RIFT_STANDALONE__: JSON.stringify(standalone),
+    },
     server: {
       ...(league ? { host: "127.0.0.1", strictPort: true, cors: false } : {}),
       ...(managedLinux
@@ -62,13 +70,14 @@ export default defineConfig(async ({ command }) => {
     plugins: [
       league && leaguePlugin(),
       vinext(),
-      sites({ mockAuth: !managedLinux }),
-      connectorPreview(),
+      !standalone && sites({ mockAuth: !managedLinux }),
+      !standalone && connectorPreview(),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
         config: {
           ...localBindingConfig,
+          ...(standalone ? { name: "riftfolio" } : {}),
           ...(command === "serve"
             ? {
                 services: [

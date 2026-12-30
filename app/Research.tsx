@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   BookOpen,
   ChevronRight,
@@ -100,10 +100,10 @@ export function Research({
       (version === "全部版本" || version === g.patch),
   );
   const key = ["note", player.id, role, id, enemy || "all", version].join(":");
-  const [note, setNote] = useState(records[key] || "");
-  useEffect(() => {
-    setNote(records[key] || "");
-  }, [key, records[key]]);
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(
+    null,
+  );
+  const note = draft?.key === key ? draft.text : records[key] || "";
   const { stretch, familiar } = expandPool(ids, role);
   const results = searchHeroes(query, role).sort(
     (a, b) => historyCount(b.id) - historyCount(a.id),
@@ -313,7 +313,7 @@ export function Research({
             <textarea
               id="note"
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => setDraft({ key, text: e.target.value })}
               maxLength={1200}
               placeholder="记下回城时机、换血习惯或下一局想试的符文…"
             />

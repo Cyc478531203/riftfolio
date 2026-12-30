@@ -1,6 +1,4 @@
-import { desc } from "drizzle-orm";
-import { getDb } from "@/db";
-import { releases } from "@/db/schema";
+import { recentReleases, storeRelease } from "@/db/repository";
 import {
   headlines,
   newsUrl,
@@ -22,12 +20,7 @@ async function retrieve(url: string) {
   return response;
 }
 export async function GET() {
-  const db = getDb();
-  const saved = await db
-    .select()
-    .from(releases)
-    .orderBy(desc(releases.checked))
-    .limit(40);
+  const saved = await recentReleases();
   const all = new Map(snapshots.map((p) => [p.version, p]));
   for (const row of saved) all.set(row.version, row.data);
   let checked = saved[0]?.checked || 0;
@@ -57,13 +50,7 @@ export async function GET() {
         }
         const data: Patch = result.value;
         const stamp = Date.now();
-        await db
-          .insert(releases)
-          .values({ version: data.version, data, checked: stamp })
-          .onConflictDoUpdate({
-            target: releases.version,
-            set: { data, checked: stamp },
-          });
+        await storeRelease(data, stamp);
         all.set(data.version, data);
         checked = stamp;
       }

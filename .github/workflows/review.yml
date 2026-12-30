@@ -30,3 +30,7 @@ jobs:
       - run: npm run build
       - name: Apply the initial migration to a disposable local D1 database
         run: npm run db:local
+      - name: Build standalone preview without cloud credentials
+        run: npm run build:standalone
+      - name: Check standalone migrations against a separate local database
+        run: npm run db:standalone

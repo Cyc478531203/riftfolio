@@ -174,7 +174,8 @@ export function News({
             aria-pressed={mine}
             onClick={() => setMine(true)}
           >
-            与{player.name}相关 · {touches.length}
+            {player.id === "guest" ? "我的收藏" : "与" + player.name + "相关"} ·{" "}
+            {touches.length}
           </button>
           <div className="searchField">
             <Search size={15} />

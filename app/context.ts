@@ -10,7 +10,7 @@ export type Section =
   | "BP 沙盘"
   | "版本动态";
 export interface Workspace {
-  player: Player;
+  player: Pick<Player, "id" | "name">;
   role: Role;
   count: number;
   current: Game[];

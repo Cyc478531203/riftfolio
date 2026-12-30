@@ -159,3 +159,110 @@
     display: none;
   }
 }
+.banner.lockedMatches {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding-block: 34px;
+  justify-content: center;
+  background-position: center 47%;
+}
+.lockedMatches:before {
+  background: linear-gradient(
+    95deg,
+    #07111bf2 0%,
+    #07111bc2 40%,
+    #07111b14 98%
+  );
+}
+.lockedMatches h1 {
+  font-size: clamp(1.32rem, 3vw, 1.8rem);
+}
+.lockedMatches p {
+  color: #c6d5df;
+  margin-top: 8px;
+  max-width: 34em;
+  font-size: 0.94rem;
+}
+.lockLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #9eead8;
+}
+.openTools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-top: 18px;
+}
+.openTools button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  align-items: center;
+  gap: 4px 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 21px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.openTools svg {
+  grid-row: 1/3;
+  color: var(--mint);
+  width: 22px;
+}
+.openTools button:hover {
+  background: var(--hover);
+  border-color: #3a665e;
+}
+.localGame {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 2.3fr 1.9fr 1.5fr 1fr 1.3fr;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.localGame span,
+.clientMatches .plain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.localGame small:last-child {
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .openTools {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .openTools button {
+    padding: 15px 17px;
+  }
+  .lockedMatches:before {
+    background: #07111bc9;
+  }
+  .localGame {
+    grid-template-columns: minmax(54px,auto) 1fr auto;
+    font-size: 0.88rem;
+  }
+  .localGame small {
+    white-space: nowrap;
+    font-size: 0.73rem;
+  }
+  .localGame span {
+    gap: 5px;
+  }
+}
+.clientMatches .snapshotNotice {
+  border-left: 2px solid var(--mint);
+  background: #112827;
+  padding: 10px 14px;
+  color: #b3d9d2;
+  font-size: 0.86rem;
+}
