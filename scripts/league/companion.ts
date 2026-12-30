@@ -1,3 +1,4 @@
+import { localLogger } from "../logs/local";
 import { randomBytes } from "node:crypto";
 import {
   companionHost,
@@ -10,11 +11,16 @@ import { bridge } from "./bridge";
 const code = randomBytes(8).toString("hex");
 const preview = process.argv.includes("--preview");
 const server = bridge(code, preview);
+const log = localLogger("companion");
+server.prependListener("request", log.observe);
+server.once("close", () => log.lifecycle("stopped"));
 server.on("error", () => {
+  log.lifecycle("listen_failed");
   console.error("折跃助手启动失败，请确认端口未被占用，且只运行一个助手。");
   process.exitCode = 1;
 });
 server.listen(companionPort, companionHost, () => {
+  log.lifecycle("started");
   console.log("折跃助手正在运行，请保持此窗口打开。按 Ctrl+C 退出。");
   console.log(
     "请仅在 " +
@@ -23,3 +29,9 @@ server.listen(companionPort, companionHost, () => {
   );
   console.log("本次连接码（请勿分享）", code.match(/.{4}/g)!.join("-"));
 });
+function stop() {
+  server.close();
+  server.closeAllConnections();
+}
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);

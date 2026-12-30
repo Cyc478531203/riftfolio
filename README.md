@@ -105,6 +105,28 @@ npm run preview:standalone
 - 独立版关闭 Sites 身份读取，Worker 不直接接触游戏客户端，游客可直接使用公开页面。笔记、收藏及 BP 存档保存在当前浏览器，`/api/records` 拒绝外部请求。本机登录检测按上文通过助手单独连接。
 - 数据库访问集中在 `db/repository.ts`。独立部署时需要创建名为 `riftfolio-db` 的 D1 数据库，将其 UUID 设置为构建环境变量 `RIFTFOLIO_D1_ID` 并重新构建。未设置时仅使用本地占位 ID。远端迁移、正式发布及域名配置均需单独执行。不要把访问令牌写入仓库。
 
+## 运行日志
+
+在项目根目录执行 `npm run logs` 可按本地时间查看最近 50 条本机记录，只看警告和错误时用 `npm run logs -- --problems`。Windows PowerShell 如限制运行脚本，可用 `npm.cmd`。
+
+| 运行方式 | 查看位置 |
+| --- | --- |
+| `npm run dev`、`npm run dev:league` | `logs/app.jsonl`，记录首页、已知 API 请求及本机模式下的客户端状态变化 |
+| `npm run companion`、`npm run companion:preview` | `logs/companion.jsonl`，记录助手启动、配对访问失败、游戏状态变化及战绩查询结果码 |
+| `npm run preview:standalone`、`npm start` | 启动预览的终端，Worker 输出带 `app: riftfolio` 的结构化事件 |
+| Cloudflare 独立部署 | 部署此配置后在对应 Worker 的 [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) 中查看，按 `app`、`event`、`reason` 筛选 |
+
+本机文件采用 JSON Lines 格式，时间戳为 UTC。每个文件达到 2 MiB 后轮换，保留当前文件和一份 `.1` 备份。需要实时查看时，可在 PowerShell 中执行 `Get-Content -LiteralPath .\logs\app.jsonl -Tail 20 -Wait`。文件轮换后重新执行。日志目录不提交到 Git，开发服务禁止直接下载。写入失败会在终端提示，不中断正常请求。强制退出进程可能没有停止事件。
+
+常见记录可按以下方式判断。
+
+- `league.profile` 返回 200 且原因为 `offline` 表示助手正常响应，尚未检测到游戏客户端。相同状态的连续轮询只记一次。
+- `/api/players` 返回 503 且原因为 `provider_not_configured` 时，检查对应大区的数据源配置。502 表示上游服务或数据异常，429 表示限流。
+- `/api/profile` 返回 401 表示公开接口固定拒绝访问。本人战绩由本机接口提供。
+- `patch_fallback` 和 `patch_partial` 是 Worker 的公告降级提示。即使 HTTP 状态是 200，也可能使用了缓存或只更新了部分公告。
+
+折跃只记录固定事件名、时间、级别、来源、状态码、耗时和预定义原因。应用日志排除请求参数、请求头、响应正文、原始异常、游戏身份、配对码和对局内容。助手窗口会单独显示本次连接码，请勿分享完整终端截图。独立部署配置关闭自动请求日志和追踪，保留应用日志。Cloudflare 自身附带的平台元数据、日志保留期限和额度以账户设置为准。
+
 ## 开发与回溯
 
 `.github/workflows/review.yml` 在 PR 创建、更新、重新打开或转为可审查时执行类型检查、测试、常规构建、独立构建及各自的本地空库初始化。新提交会取消同一 PR 的过时检查。流程只读仓库，不合并或部署。

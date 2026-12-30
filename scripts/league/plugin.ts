@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { recordProfileState } from "../logs/local";
 import type { Plugin } from "vite";
 import { lookupPath } from "../../domain/lookup";
 import { createLookupReader } from "./lookup";
@@ -62,6 +63,7 @@ export function localReads(
       return;
     }
     const result = await read();
+    recordProfileState(res, result.state);
     res.end(JSON.stringify(result));
   };
 }
