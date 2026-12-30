@@ -1,6 +1,7 @@
 import {
   BookOpen,
-  LockKeyhole,
+  Search,
+  Monitor,
   RefreshCw,
   Swords,
   Newspaper,
@@ -8,6 +9,7 @@ import {
 import { hero } from "@/domain/champions";
 import championIds from "@/domain/championIds.json";
 import { type ClientView } from "@/domain/identity";
+import type { RecentMatch } from "@/domain/history";
 import type { MatchSession } from "@/domain/matchSession";
 import { useWorkspace } from "./context";
 import { messages } from "./PlayerPicker";
@@ -16,7 +18,7 @@ import { Portrait } from "./ui";
 const guidance = {
   checking: "正在确认本机登录状态，请稍候。",
   browser:
-    "独立网页无法直接读取你的游戏客户端。请在电脑上启动本机助手并打开本地预览。",
+    "输入玩家名和编号查询已接入大区的公开战绩。连接本机助手后，登录游戏即可自动查看我的战绩。",
   offline: "请在本机打开英雄联盟并登录，页面会自动更新。",
   waiting: "请在游戏客户端完成登录，随后将自动加载战绩。",
   multiple: "请只保留一个客户端，或在本机配置游戏目录。",
@@ -28,33 +30,48 @@ export function LockedMatches({
   client,
   busy,
   retry,
+  search,
+  pair,
 }: {
   client: Exclude<ClientView, { state: "connected" }>;
   busy: boolean;
   retry: () => void;
+  search: () => void;
+  pair?: () => void;
 }) {
   const { navigate } = useWorkspace();
   return (
     <>
       <section className="banner lockedMatches">
         <span className="lockLabel">
-          <LockKeyhole size={15} />
+          <Monitor size={15} />
           {messages[client.state]}
         </span>
         <div role="status">
           <h1>
             {client.state === "checking"
               ? "正在检查登录状态"
-              : "暂时无法查看战绩"}
+              : "查询召唤师战绩"}
           </h1>
           <p>{guidance[client.state]}</p>
         </div>
-        {client.state !== "browser" && client.state !== "checking" && (
-          <button className="secondary" onClick={retry} disabled={busy}>
-            <RefreshCw size={15} className={busy ? "spin" : ""} />
-            {busy ? "检测中" : "重新检测"}
+        <div className="lookupActions">
+          <button className="primary" onClick={search}>
+            <Search size={16} />
+            搜索召唤师 ID
           </button>
-        )}
+          {pair && (
+            <button className="secondary" onClick={pair}>
+              连接本机助手
+            </button>
+          )}
+          {client.state !== "browser" && client.state !== "checking" && (
+            <button className="secondary" onClick={retry} disabled={busy}>
+              <RefreshCw size={15} className={busy ? "spin" : ""} />
+              {busy ? "检测中" : "重新检测"}
+            </button>
+          )}
+        </div>
       </section>
       <div className="openTools">
         <button onClick={() => navigate("英雄研究")}>
@@ -92,26 +109,14 @@ export function ClientMatches({
   refresh: () => void;
 }) {
   const { snapshot, status, client } = session;
-  const result = snapshot?.games;
+
   const retained = client.state !== "connected";
   return (
-    <section className="panel clientMatches">
-      <header>
-        <h2>近期战绩 {result && <small>{result.length} 场</small>}</h2>
-        {!retained && (
-          <button
-            className="plain"
-            disabled={status === "loading"}
-            onClick={refresh}
-          >
-            <RefreshCw
-              size={15}
-              className={status === "loading" ? "spin" : ""}
-            />{" "}
-            更新战绩
-          </button>
-        )}
-      </header>
+    <MatchList
+      result={snapshot?.games}
+      loading={status === "loading"}
+      refresh={retained ? undefined : refresh}
+    >
       {retained && snapshot && (
         <p className="snapshotNotice" role="status">
           上次登录 ·{" "}
@@ -125,12 +130,45 @@ export function ClientMatches({
       {status === "error" && (
         <p role="status">
           暂时无法读取近期对局。
-          {result ? "当前显示上次成功读取的战绩。" : "请稍后重试。"}
+          {snapshot ? "当前显示上次成功读取的战绩。" : "请稍后重试。"}
+        </p>
+      )}
+    </MatchList>
+  );
+}
+
+export function MatchList({
+  result,
+  loading,
+  refresh,
+  children,
+}: {
+  result?: RecentMatch[];
+  loading: boolean;
+  refresh?: () => void;
+  children?: React.ReactNode;
+}) {
+  const wins = result?.filter((g) => g.win).length || 0;
+  return (
+    <section className="panel clientMatches">
+      <header>
+        <h2>近期战绩 {result && <small>{result.length} 场</small>}</h2>
+        {refresh && (
+          <button className="plain" disabled={loading} onClick={refresh}>
+            <RefreshCw size={15} className={loading ? "spin" : ""} /> 更新战绩
+          </button>
+        )}
+      </header>
+      {children}
+      {!!result?.length && (
+        <p className="matchScore">
+          {wins} 胜 · {result.length - wins} 负　胜率{" "}
+          {Math.round((wins / result.length) * 100)}%
         </p>
       )}
       {result ? (
         result.length === 0 ? (
-          <p>客户端暂无近期对局。</p>
+          <p>暂无可展示的近期对局。</p>
         ) : (
           result.map((g, i) => {
             const id = ids[g.champion];
@@ -157,7 +195,7 @@ export function ClientMatches({
             );
           })
         )
-      ) : status === "loading" ? (
+      ) : loading ? (
         <p role="status">正在读取本机近期对局…</p>
       ) : null}
     </section>

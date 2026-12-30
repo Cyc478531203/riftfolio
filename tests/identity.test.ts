@@ -171,3 +171,17 @@ test("ambiguous clients and certificate failures do not expose details or start 
     state: "unavailable",
   });
 });
+test("a new client session on the same port forces a fresh epoch for the same account", async () => {
+  let password = "first";
+  const reader = createProfileReader(
+    async () => ({ port: 41356, password }),
+    async () => "fixture",
+    async () => Buffer.from(JSON.stringify({ ...sample, profileIconId: 0 })),
+  );
+  const first = await reader();
+  password = "second";
+  const next = await reader();
+  assert.ok(first.state === "connected" && next.state === "connected");
+  assert.equal(next.player.id, first.player.id);
+  assert.notEqual(next.epoch, first.epoch);
+});

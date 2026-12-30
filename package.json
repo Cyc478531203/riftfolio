@@ -8,6 +8,8 @@
   "scripts": {
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
+    "companion": "node --import tsx scripts/league/companion.ts",
+    "companion:preview": "node --import tsx scripts/league/companion.ts --preview",
     "dev:league": "node scripts/run-framework.mjs league",
     "build": "node scripts/run-framework.mjs build",
     "build:standalone": "node scripts/run-framework.mjs standalone",

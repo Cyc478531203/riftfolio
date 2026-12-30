@@ -32,7 +32,7 @@ export function publicProfile(payload: unknown): LocalPlayer | null {
   };
 }
 
-function imageUrl(data: Buffer | null) {
+export function imageUrl(data: Buffer | null) {
   if (!data) return null;
   const type =
     data.subarray(0, 3).toString("hex") === "ffd8ff"
@@ -51,7 +51,9 @@ export function createProfileReader(
   read = readClient,
 ) {
   let ca: string | undefined;
-  let last: { id: string; port: number; epoch: string } | undefined;
+  let last:
+    | { id: string; port: number; sessionId: string; epoch: string }
+    | undefined;
   let icon: { id: number; url: string } | undefined;
   async function load(): Promise<ClientStatus> {
     try {
@@ -79,8 +81,21 @@ export function createProfileReader(
         }
         player.avatar = icon?.url ?? null;
       }
-      if (!last || last.id !== player.id || last.port !== session.port) {
-        last = { id: player.id, port: session.port, epoch: randomUUID() };
+      const sessionId = createHash("sha256")
+        .update(session.password)
+        .digest("hex");
+      if (
+        !last ||
+        last.id !== player.id ||
+        last.port !== session.port ||
+        last.sessionId !== sessionId
+      ) {
+        last = {
+          id: player.id,
+          port: session.port,
+          sessionId,
+          epoch: randomUUID(),
+        };
       }
       return { state: "connected", player, epoch: last.epoch };
     } catch (error) {

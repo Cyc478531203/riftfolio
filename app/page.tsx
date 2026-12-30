@@ -16,7 +16,8 @@ import { type Section, WorkspaceContext } from "./context";
 import { Lanes, Select, MatchDetail } from "./ui";
 import { Finder, AccountPicker, PlayerPortrait } from "./PlayerPicker";
 import { useLocalClient } from "./useLocalClient";
-import { ClientMatches, LockedMatches } from "./ClientMatches";
+import { regions, type Query, type Lookup } from "@/domain/lookup";
+import { ClientMatches, LockedMatches, MatchList } from "./ClientMatches";
 import { readRecords, writeRecord } from "./records";
 import { Overview } from "./Overview";
 import { Archive, Research } from "./Research";
@@ -48,7 +49,7 @@ export default function Page() {
 }
 
 function Session({
-  connection: { client, busy, retry, session, refreshHistory },
+  connection: { client, busy, retry, session, refreshHistory, pairing, lookup },
   section,
   setSection,
 }: {
@@ -61,7 +62,15 @@ function Session({
   const demo = account ? viewed : null;
   const history = section === "个人概览" || section === "对局档案";
   const retained = !account && history ? session.snapshot : null;
-  const player = demo ?? account ?? retained?.player;
+  const [search, setSearch] = useState<{ query: Query; data: Lookup } | null>(
+    null,
+  );
+  const searched = history ? search : null;
+  const [updating, setUpdating] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const player = searched?.data.player ?? demo ?? account ?? retained?.player;
+  const pair = pairing.canPair ? () => setPopup("account") : undefined;
   const owner = account?.id ?? guest.id;
   const [role, setRole] = useState<Role>("中单");
   const [count, setCount] = useState(20);
@@ -101,9 +110,40 @@ function Session({
     setActiveHero(id);
     setOpponent(enemy);
   }
+  function showResult(next: typeof search) {
+    pending.current?.abort();
+    setUpdating(false);
+    setViewed(null);
+    setSearch(next);
+    navigate("个人概览");
+  }
+  async function refreshResult() {
+    if (!searched || updating) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setUpdating(true);
+    try {
+      const data = await lookup(searched.query, controller.signal);
+      if (!controller.signal.aborted)
+        setSearch({ query: searched.query, data });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        // A failed refresh may indicate a newly private profile. Do not
+        // continue displaying the previous third-party snapshot.
+        setSearch(null);
+        notify(
+          err instanceof Error && err.name === "Error"
+            ? err.message
+            : "更新失败，请稍后重试。",
+        );
+      }
+    } finally {
+      if (!controller.signal.aborted) setUpdating(false);
+    }
+  }
   function switchPlayer(p: Player) {
     if (!account) return;
-    navigate("个人概览");
+    showResult(null);
     setViewed(isLocalPlayer(p) ? null : p);
     setRole(isLocalPlayer(p) ? "中单" : p.main);
   }
@@ -241,10 +281,14 @@ function Session({
                   <>
                     <div className="rank">
                       <Monitor size={16} />
-                      本机客户端
+                      {searched
+                        ? regions[searched.query.region] + " · 公开战绩"
+                        : "本机客户端"}
                     </div>
                     <div className="server">
-                      {retained ? (
+                      {searched ? (
+                        <span className="connectionHint">按 ID 查询</span>
+                      ) : retained ? (
                         <span className="connectionHint">
                           上次登录 · 仅供回看
                         </span>
@@ -268,6 +312,13 @@ function Session({
                 )}
               </div>
             </div>
+            {searched && (
+              <div className="sync">
+                <button onClick={() => showResult(null)}>
+                  {account || retained ? "返回我的战绩" : "退出查询"}
+                </button>
+              </div>
+            )}
             {demo && account && (
               <div className="sync">
                 <button onClick={() => switchPlayer(account)}>
@@ -283,7 +334,13 @@ function Session({
               <button className="plain" onClick={() => setPopup("search")}>
                 <PlayerPortrait player={player} size={26} />
                 {player.name} ·{" "}
-                {retained ? "上次登录" : localProfile ? "本机" : "演示"}
+                {searched
+                  ? "公开战绩"
+                  : retained
+                    ? "上次登录"
+                    : localProfile
+                      ? "本机"
+                      : "演示"}
                 <ChevronDown size={15} />
               </button>
             )}
@@ -314,10 +371,27 @@ function Session({
             )}
           </div>
         )}
-        {history && !retained && client.state !== "connected" && (
-          <LockedMatches client={client} busy={busy} retry={retry} />
+        {searched && (
+          <MatchList
+            result={searched.data.games}
+            loading={updating}
+            refresh={refreshResult}
+          >
+            {searched.data.partial && (
+              <p role="status">部分对局未能读取，统计只包含已加载的对局。</p>
+            )}
+          </MatchList>
         )}
-        {history && (account || retained) && !demo && (
+        {history && !searched && !retained && client.state !== "connected" && (
+          <LockedMatches
+            search={() => setPopup("search")}
+            pair={pair}
+            client={client}
+            busy={busy}
+            retry={retry}
+          />
+        )}
+        {history && !searched && (account || retained) && !demo && (
           <ClientMatches session={session} refresh={refreshHistory} />
         )}
         {overview && demo && <Overview />}
@@ -345,11 +419,13 @@ function Session({
         <footer>
           Riftfolio · 折跃 <span>v0.2.0</span>
           <span>
-            {demo
-              ? "当前展示演示数据。"
-              : account || retained
-                ? "本机战绩仅在当前设备显示。"
-                : "英雄研究、BP 沙盘与版本动态可直接使用。"}
+            {searched
+              ? "正在查看公开战绩。"
+              : demo
+                ? "当前展示演示数据。"
+                : account || retained
+                  ? "本机战绩仅在当前设备显示。"
+                  : "英雄研究、BP 沙盘与版本动态可直接使用。"}
           </span>
           <a
             href="https://github.com/Cyc478531203/riftfolio"
@@ -363,6 +439,9 @@ function Session({
       {popup === "search" && (
         <Finder
           local={account}
+          lookup={lookup}
+          pair={pair}
+          show={(query, data) => showResult({ query, data })}
           select={switchPlayer}
           study={study}
           close={() => setPopup(null)}
@@ -370,6 +449,7 @@ function Session({
       )}
       {popup === "account" && (
         <AccountPicker
+          pairing={pairing}
           client={client}
           select={switchPlayer}
           close={() => setPopup(null)}

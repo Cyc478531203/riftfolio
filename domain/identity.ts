@@ -25,6 +25,6 @@ export function matchesIdentity(
 ) {
   return (
     player.name.toLowerCase().includes(name.trim().toLowerCase()) &&
-    (!number || (/^[0-9]+$/.test(number) && player.tag === number))
+    (!number || player.tag.toLowerCase() === number.toLowerCase())
   );
 }

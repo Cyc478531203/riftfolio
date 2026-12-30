@@ -105,6 +105,9 @@ export const historyRoute =
 
 export type ClientRoute =
   | typeof historyRoute
+  | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
+  | `/lol-summoner/v1/summoners-by-puuid-cached/${string}`
+  | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=0&endIndex=20`
   | "/lol-summoner/v1/current-summoner"
   | `/lol-game-data/assets/v1/profile-icons/${number}.jpg`;
 export function readClient(
@@ -116,6 +119,15 @@ export function readClient(
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
     path !== historyRoute &&
+    !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(
+      path,
+    ) &&
+    !/^\/lol-summoner\/v1\/summoners-by-puuid-cached\/[a-zA-Z0-9_-]{20,128}$/.test(
+      path,
+    ) &&
+    !/^\/lol-match-history\/v1\/products\/lol\/[a-zA-Z0-9_-]{20,128}\/matches\?begIndex=0&endIndex=20$/.test(
+      path,
+    ) &&
     !/^\/lol-game-data\/assets\/v1\/profile-icons\/\d+\.jpg$/.test(path)
   )
     throw Error("Unexpected route");
