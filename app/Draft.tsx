@@ -25,54 +25,87 @@ import { wr } from "@/domain/games";
 import { Line, Portrait, Select } from "./ui";
 import { useWorkspace } from "./context";
 
-function Slots({ side, actions }: { side: Side; actions: string[] }) {
+function PickArt({ id }: { id: string }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    <Portrait id={id} size={118} square />
+  ) : (
+    <img
+      className="pickArt"
+      alt={hero[id].name}
+      referrerPolicy="no-referrer"
+      src={
+        "https://ddragon.leagueoflegends.com/cdn/img/champion/loading/" +
+        id +
+        "_0.jpg"
+      }
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function Slots({
+  side,
+  actions,
+  preview,
+}: {
+  side: Side;
+  actions: string[];
+  preview: string;
+}) {
   const state = teams(actions);
-  const list = state[side],
-    banned = state.bans[side];
+  const list = state[side];
+  const banned = state.bans[side];
   const mapped = assign(list);
   const step = sequence[actions.length];
+  const current = step?.side === side ? step.kind : null;
+  const team = side === "blue" ? "蓝方" : "红方";
   return (
     <div className={"slots " + side}>
       <header>
-        <h3>{side === "blue" ? "蓝色方 · 我方" : "红色方 · 对方"}</h3>
-        <small>{list.length} / 5</small>
+        <div className="bans" aria-label={team + "禁用"}>
+          {roles.map((r, i) => {
+            const active = current === "ban" && i === banned.length;
+            const id = banned[i] || (active && preview);
+            return (
+              <span
+                key={r}
+                className={active ? "next" : ""}
+                title={id ? hero[id].name : "禁用位 " + (i + 1)}
+              >
+                {id ? <Portrait id={id} size={32} square /> : <i />}
+              </span>
+            );
+          })}
+        </div>
+        <h3>
+          {team}
+          <small>{list.length} / 5</small>
+        </h3>
       </header>
-      <div className="bans">
-        {roles.map((r, i) => (
-          <span
-            key={r}
-            className={
-              step?.side === side && step.kind === "ban" && i === banned.length
-                ? "next"
-                : ""
-            }
-          >
-            {banned[i] ? <Portrait id={banned[i]} size={32} square /> : "禁"}
-          </span>
-        ))}
-      </div>
-      <div className="pickList">
+      <div className="pickList" aria-label={team + "阵容"}>
         {roles.map((r, i) => {
-          const id = list[i],
-            active =
-              step?.side === side && step.kind === "pick" && i === list.length;
+          const active = current === "pick" && i === list.length;
+          const id = list[i] || (active && preview);
           return (
             <div key={r} className={"pick " + (active ? "next" : "")}>
               {id ? (
                 <>
-                  <Portrait id={id} />
+                  <PickArt key={id} id={id} />
                   <div>
-                    {hero[id].name}
+                    <b>{hero[id].name}</b>
                     <small>
-                      {roles.find((role) => mapped[role] === id) || "位置冲突"}
+                      {active
+                        ? "预选"
+                        : roles.find((role) => mapped[role] === id) ||
+                          "位置冲突"}
                     </small>
                   </div>
                 </>
               ) : (
-                <>
-                  <span>{i + 1}</span>
-                  {active ? "正在选择" : "等待选人"}
-                </>
+                <span>
+                  {active ? "选人中" : (side === "blue" ? "B" : "R") + (i + 1)}
+                </span>
               )}
             </div>
           );
@@ -264,8 +297,9 @@ export function Draft() {
       : "";
   }
   return (
-    <div className="stack">
+    <div className="stack draftWorkspace">
       <div className="draftTools">
+        <h1>BP 沙盘</h1>
         <button className="secondary" onClick={() => replace(practice.slice())}>
           载入示例局
         </button>
@@ -302,20 +336,21 @@ export function Draft() {
           保存进度
         </button>
       </div>
-      <section className="panel draft">
-        <Slots side="blue" actions={actions} />
-        <div className="chooser">
+      <section className="draft">
+        <div className="chooser" data-side={step?.side}>
           <header>
-            <h2>
+            <h2 aria-live="polite">
               <Swords />
               {step
                 ? (step.side === "blue" ? "蓝方" : "红方") +
                   (step.kind === "pick" ? "选择英雄" : "禁用英雄")
                 : "BP 已完成"}
             </h2>
-            <small>竞技征召 · {actions.length} / 20</small>
+            <small>
+              竞技征召 · {actions.length} / {sequence.length}
+            </small>
           </header>
-          {step ? (
+          {step && (
             <>
               <div className="draftFilters">
                 <div className="searchField">
@@ -333,7 +368,7 @@ export function Draft() {
                   options={["全部分路", ...roles]}
                 />
               </div>
-              <div className="tiles">
+              <div className="tiles" key={query + lane}>
                 {options.map((h) => (
                   <button
                     key={h.id}
@@ -365,12 +400,25 @@ export function Draft() {
                 </button>
               </div>
             </>
-          ) : (
-            <Report title="双方阵容报告" moves={actions} />
           )}
         </div>
-        <Slots side="red" actions={actions} />
+        <div className="draftStage">
+          <Slots side="blue" actions={actions} preview={preview} />
+          <div className="versusMark" aria-hidden="true">
+            <span className="mark" />
+            <b>VS</b>
+            <small>
+              {!step ? "已完成" : actions.length < 12 ? "第一轮" : "第二轮"}
+            </small>
+          </div>
+          <Slots side="red" actions={actions} preview={preview} />
+        </div>
       </section>
+      {!step && (
+        <section className="panel">
+          <Report title="双方阵容报告" moves={actions} />
+        </section>
+      )}
       <div className="comparison">
         <section className="panel">
           <header>

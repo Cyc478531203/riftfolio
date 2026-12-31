@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   RefreshCw,
@@ -11,6 +11,7 @@ import {
   ArrowUpDown,
   Minus,
 } from "lucide-react";
+import { follows, watchKey } from "@/domain/patchRead";
 import { patchChampion } from "@/domain/patchChampion";
 import { items } from "@/domain/games";
 import { useWorkspace } from "./context";
@@ -42,11 +43,15 @@ function DirectionLabel({ value }: { value: Direction }) {
 }
 
 export function News({
+  favoriteUpdates,
+  readingFavorites,
   online,
   checking,
   checked,
   refresh,
 }: {
+  favoriteUpdates: string[];
+  readingFavorites: (version: string) => void;
   online: boolean;
   checking: boolean;
   checked: number;
@@ -55,10 +60,13 @@ export function News({
   const { patches, games, records, save, study, player } = useWorkspace();
   const [version, setVersion] = useState("");
   const [query, setQuery] = useState("");
-  const [mine, setMine] = useState(false);
+  const [scope, setScope] = useState<"all" | "saved" | "related">("all");
   const [kind, setKind] = useState<Direction | "全部">("全部");
   const [open, setOpen] = useState("");
   const patch = patches.find((p) => p.version === version) || patches[0];
+  useEffect(() => {
+    readingFavorites(scope === "saved" ? patch.version : "");
+  }, [scope, patch.version, readingFavorites]);
   const selected = patch.changes.map((c) => {
     const champ = patchChampion(c);
     const relevant = games.filter((g) =>
@@ -68,7 +76,7 @@ export function News({
             (s) => s && c.name.includes(s),
           ),
     );
-    const saved = records["watch:" + c.name] === "1";
+    const saved = follows(records, c);
     return {
       ...c,
       champ,
@@ -78,8 +86,11 @@ export function News({
       parts: affectedParts(c),
     };
   });
-  const touches = selected.filter((c) => c.relevant.length || c.saved);
-  const filtered = (mine ? touches : selected).filter((c) =>
+  const saved = selected.filter((c) => c.saved);
+  const related = selected.filter((c) => c.relevant.length);
+  const filtered = (
+    scope === "saved" ? saved : scope === "related" ? related : selected
+  ).filter((c) =>
     [c.name, c.group, c.champ?.aliases, ...c.details]
       .join(" ")
       .toLowerCase()
@@ -164,19 +175,36 @@ export function News({
         <div className="archiveFilters">
           <button
             className="secondary"
-            aria-pressed={!mine}
-            onClick={() => setMine(false)}
+            aria-pressed={scope === "all"}
+            onClick={() => setScope("all")}
           >
             全部对象
           </button>
           <button
             className="secondary"
-            aria-pressed={mine}
-            onClick={() => setMine(true)}
+            aria-pressed={scope === "saved"}
+            onClick={() => {
+              if (favoriteUpdates.length) setVersion(favoriteUpdates[0]);
+              setQuery("");
+              setKind("全部");
+              setOpen("");
+              setScope("saved");
+            }}
           >
-            {player.id === "guest" ? "我的收藏" : "与" + player.name + "相关"} ·{" "}
-            {touches.length}
+            我的收藏 · {saved.length}
+            {favoriteUpdates.length > 0 && (
+              <i className="favoriteDot" role="img" aria-label="收藏有更新" />
+            )}
           </button>
+          {games.length > 0 && (
+            <button
+              className="secondary"
+              aria-pressed={scope === "related"}
+              onClick={() => setScope("related")}
+            >
+              与{player.name}相关 · {related.length}
+            </button>
+          )}
           <div className="searchField">
             <Search size={15} />
             <input
@@ -223,7 +251,7 @@ export function News({
                   }
                   className="icon"
                   aria-pressed={c.saved}
-                  onClick={() => save("watch:" + c.name, c.saved ? "0" : "1")}
+                  onClick={() => save(watchKey(c), c.saved ? "0" : "1")}
                 >
                   <Bookmark size={18} fill={c.saved ? "#42dfb2" : "none"} />
                 </button>

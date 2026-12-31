@@ -7,6 +7,7 @@ export type Section =
   | "个人概览"
   | "英雄研究"
   | "对局档案"
+  | "个人数据库"
   | "BP 沙盘"
   | "版本动态";
 export interface Workspace {
