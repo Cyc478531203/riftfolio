@@ -9,6 +9,7 @@
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
     "logs": "node --import tsx scripts/logs/read.ts",
+    "league:check": "node --import tsx scripts/league/check.ts",
     "companion": "node --import tsx scripts/league/companion.ts",
     "companion:preview": "node --import tsx scripts/league/companion.ts --preview",
     "dev:league": "node scripts/run-framework.mjs league",
@@ -43,14 +44,15 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.4",
     "json-rpc-2.0": "1.7.1",
+    "league-connect": "6.0.0-rc13",
+    "prettier": "3.6.2",
     "raw-body": "3.0.2",
     "react-server-dom-webpack": "19.2.6",
+    "tsx": "4.22.1",
     "typescript": "5.9.3",
     "vinext": "1.0.0-beta.5",
     "vite": "8.0.13",
-    "wrangler": "4.92.0",
-    "tsx": "4.22.1",
-    "prettier": "3.6.2"
+    "wrangler": "4.92.0"
   },
   "type": "module",
   "overrides": {

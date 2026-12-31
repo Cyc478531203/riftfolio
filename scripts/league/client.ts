@@ -4,6 +4,11 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { get } from "node:https";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import {
+  authenticate,
+  ClientElevatedPermsError,
+  ClientNotFoundError,
+} from "league-connect";
 
 const execute = promisify(execFile);
 const riotCertificate =
@@ -54,25 +59,77 @@ export function parseSession(value: string): Session | null {
   return { port: Number(port), password };
 }
 
-// Resolve the executable directory only. No process command lines or memory.
-async function clientDirectories(): Promise<string[]> {
+// WeGame can run the client with an unreadable executable path. Only consult
+// registered game directories while a League client is actually running.
+const discoverWindows = String.raw`
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$clients = @(Get-Process -Name LeagueClient,LeagueClientUx -ErrorAction SilentlyContinue)
+if (!$clients.Count) { exit 0 }
+if (@($clients | Where-Object { $_.ProcessName -eq 'LeagueClientUx' }).Count -gt 1) { exit 3 }
+$dirs = @($clients | Where-Object { $_.Path } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Path) })
+if (!$dirs.Count) {
+  foreach ($base in @('HKLM:\SOFTWARE\WOW6432Node', 'HKLM:\SOFTWARE', 'HKCU:\SOFTWARE')) {
+    foreach ($game in @('英雄联盟','League of Legends')) {
+      $key = "$base\Microsoft\Windows\CurrentVersion\Uninstall\$game"
+      $entry = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+      foreach ($root in @($entry.InstallLocation,$entry.InstallSource)) {
+        if (!$root -or $root -notmatch '^[a-zA-Z]:\\') { continue }
+        foreach ($dir in @($root, (Join-Path $root 'LeagueClient'))) {
+          if (Test-Path -LiteralPath (Join-Path $dir 'LeagueClient.exe') -PathType Leaf) { $dirs += $dir }
+        }
+      }
+    }
+  }
+}
+if (!$dirs.Count) { exit 2 }
+$dirs | Select-Object -Unique
+exit 0`;
+
+async function clientDirectories(): Promise<string[] | "multiple"> {
   if (process.env.RIFTFOLIO_LEAGUE_DIR)
     return [process.env.RIFTFOLIO_LEAGUE_DIR];
   if (process.platform !== "win32") return [];
-  const { stdout } = await execute(
+  const found = await execute(
     "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process -Name LeagueClient,LeagueClientUx -ErrorAction SilentlyContinue | Where-Object { $_.Path } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Path) } | Select-Object -Unique; exit 0",
-    ],
+    ["-NoProfile", "-NonInteractive", "-Command", discoverWindows],
     { windowsHide: true, timeout: 3500, encoding: "utf8" },
-  );
-  return stdout
+  ).catch((error: unknown) => {
+    if ((error as { code?: number }).code === 3) return "multiple" as const;
+    throw error;
+  });
+  if (found === "multiple") return found;
+  return found.stdout
     .split(/\r?\n/)
     .map((dir) => dir.trim())
     .filter(Boolean);
+}
+
+export class NoClientSession extends Error {}
+export class GamePermissionError extends Error {}
+
+// Some Windows clients leave an empty lockfile. Use the SDK with normal OS
+// permissions. Only the existing pinned, read-only transport makes requests.
+export async function sdkSession(connect = authenticate): Promise<Session> {
+  try {
+    const { port, password } = await connect({
+      awaitConnection: false,
+      unsafe: false,
+    });
+    if (
+      !Number.isInteger(port) ||
+      port < 1024 ||
+      port > 65535 ||
+      typeof password !== "string" ||
+      !password
+    )
+      throw new NoClientSession();
+    return { port, password };
+  } catch (error) {
+    if (error instanceof ClientElevatedPermsError)
+      throw new GamePermissionError();
+    if (error instanceof ClientNotFoundError) throw new NoClientSession();
+    throw error;
+  }
 }
 
 export function sessionReader() {
@@ -81,13 +138,20 @@ export function sessionReader() {
   let expires = 0;
   return async () => {
     if (Date.now() >= expires) {
-      dirs = await clientDirectories();
+      const found = await clientDirectories();
+      if (found === "multiple") return found;
+      dirs = found;
       expires = Date.now() + (dirs.length ? 30000 : 5000);
     }
     const sessions = new Map<number, Session>();
+    let empty = false;
     for (const dir of dirs) {
       try {
         const value = await readFile(join(dir, "lockfile"), "utf8");
+        if (!value.trim()) {
+          empty = true;
+          continue;
+        }
         const session = parseSession(value);
         if (!session) throw Error("Invalid session");
         sessions.set(session.port, session);
@@ -96,14 +160,27 @@ export function sessionReader() {
       }
     }
     if (sessions.size > 1) return "multiple" as const;
+    if (!sessions.size && empty) {
+      if (process.platform === "win32" && dirs.length === 1) {
+        try {
+          return await sdkSession();
+        } catch (error) {
+          if (error instanceof NoClientSession) expires = 0;
+          throw error;
+        }
+      }
+      throw new NoClientSession();
+    }
     return sessions.values().next().value ?? null;
   };
 }
 
+export const phaseRoute = "/lol-gameflow/v1/gameflow-phase";
 export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
 
 export type ClientRoute =
+  | typeof phaseRoute
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
   | `/lol-summoner/v1/summoners-by-puuid-cached/${string}`
@@ -118,6 +195,7 @@ export function readClient(
   // Only these fixed GET routes can be called. Don't forward request headers or redirects.
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
+    path !== phaseRoute &&
     path !== historyRoute &&
     !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(
       path,

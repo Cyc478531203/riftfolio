@@ -1,9 +1,22 @@
 import type { LocalPlayer, Player } from "./games";
 
+export type Activity = "playing" | "settling" | "idle";
 export type ClientStatus =
-  | { state: "connected"; player: LocalPlayer; epoch: string }
   | {
-      state: "offline" | "waiting" | "unavailable" | "certificate" | "multiple";
+      state: "connected";
+      player: LocalPlayer;
+      epoch: string;
+      activity?: Activity;
+    }
+  | {
+      state:
+        | "offline"
+        | "waiting"
+        | "unavailable"
+        | "certificate"
+        | "multiple"
+        | "permissions"
+        | "noSession";
     };
 
 export type ClientView = ClientStatus | { state: "checking" | "browser" };

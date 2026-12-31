@@ -1,7 +1,42 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { ClientStatus } from "../../domain/identity";
+import type { Activity, ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
-import { sessionReader, readClient, riotRoot } from "./client";
+import {
+  phaseRoute,
+  sessionReader,
+  readClient,
+  riotRoot,
+  NoClientSession,
+  GamePermissionError,
+} from "./client";
+
+// Expose only the minimum signal needed to sync finished games. Some client
+// versions don't implement gameflow, so it must never block profile access.
+export function activityFromPhase(raw: Buffer | null): Activity | undefined {
+  if (!raw) return;
+  let phase: unknown;
+  try {
+    phase = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return;
+  }
+  switch (phase) {
+    case "InProgress":
+    case "Reconnect":
+      return "playing";
+    case "WaitingForStats":
+    case "PreEndOfGame":
+    case "EndOfGame":
+      return "settling";
+    case "None":
+    case "Lobby":
+    case "Matchmaking":
+    case "ReadyCheck":
+    case "ChampSelect":
+    case "GameStart":
+      return "idle";
+  }
+}
 
 function text(value: unknown) {
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
@@ -65,7 +100,10 @@ export function createProfileReader(
       } catch {
         return { state: "certificate" };
       }
-      const data = await read(session, ca, "/lol-summoner/v1/current-summoner");
+      const [data, phase] = await Promise.all([
+        read(session, ca, "/lol-summoner/v1/current-summoner"),
+        read(session, ca, phaseRoute).catch(() => null),
+      ]);
       const player = data && publicProfile(JSON.parse(data.toString("utf8")));
       if (!player) return { state: "waiting" };
       const id = player.profileIconId;
@@ -97,8 +135,15 @@ export function createProfileReader(
           epoch: randomUUID(),
         };
       }
-      return { state: "connected", player, epoch: last.epoch };
+      return {
+        state: "connected",
+        player,
+        epoch: last.epoch,
+        activity: activityFromPhase(phase),
+      };
     } catch (error) {
+      if (error instanceof GamePermissionError) return { state: "permissions" };
+      if (error instanceof NoClientSession) return { state: "noSession" };
       const code = (error as NodeJS.ErrnoException)?.code || "";
       return {
         state: /CERT|TLS|ISSUER|SELF_SIGNED/.test(code)
