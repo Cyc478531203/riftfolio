@@ -30,11 +30,16 @@ export function localOnly(req: IncomingMessage) {
 
 export function localReads(
   read?: ReturnType<typeof createProfileReader>,
-  history = createHistoryReader(),
-  lookup = createLookupReader(),
-  detail = createDetailReader(),
+  history?: ReturnType<typeof createHistoryReader>,
+  lookup?: ReturnType<typeof createLookupReader>,
+  detail?: ReturnType<typeof createDetailReader>,
   live = createLiveProfiles(),
 ) {
+  const games =
+    history ??
+    createHistoryReader(live.discover, undefined, undefined, live.assignedLane);
+  const search = lookup ?? createLookupReader(live.discover);
+  const board = detail ?? createDetailReader(live.discover);
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === watchPath) return live.watch(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -67,14 +72,14 @@ export function localReads(
         }
         const result =
           req.url === detailPath
-            ? await detail(expected, query)
-            : await lookup(expected, query, limit);
+            ? await board(expected, query)
+            : await search(expected, query, limit);
         res
           .writeHead(result.status)
           .end(result.status === 200 ? JSON.stringify(result.data) : undefined);
         return;
       }
-      const result = await history(expected, limit);
+      const result = await games(expected, limit);
       if (result.status !== 200) {
         res.writeHead(result.status).end();
         return;

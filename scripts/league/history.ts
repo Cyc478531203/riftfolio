@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { laneOf, isRemake, runeChoice } from "../../lib/match-data";
 import type { RecentMatch, HistoryLimit } from "../../domain/history";
+import type { AssignedLane } from "./positions";
+import type { Role } from "../../domain/champions";
 import { publicProfile } from "./profile";
 import {
   type ClientRoute,
@@ -28,10 +30,18 @@ const match = z.object({
     .array(
       z.object({
         championId: count.positive(),
+        assignedPosition: z.unknown(),
+        selectedPosition: z.unknown(),
         teamPosition: z.unknown(),
         individualPosition: z.unknown(),
-        timeline: z.object({ lane: z.unknown(), role: z.unknown() }).catch({}),
+        spell1Id: z.unknown(),
+        spell2Id: z.unknown(),
+        timeline: z.unknown(),
         stats: z.object({
+          assignedPosition: z.unknown(),
+          selectedPosition: z.unknown(),
+          teamPosition: z.unknown(),
+          individualPosition: z.unknown(),
           item0: z.unknown(),
           item1: z.unknown(),
           item2: z.unknown(),
@@ -63,7 +73,13 @@ function equipment(self: Participant) {
   return items.length ? { items } : {};
 }
 
-function parsePage(payload: unknown, publicTarget?: string, offset = 0) {
+type PositionLookup = (game: number) => Role | undefined;
+function parsePage(
+  payload: unknown,
+  publicTarget?: string,
+  offset = 0,
+  assigned?: PositionLookup,
+) {
   const page = z
     .object({ games: z.object({ games: z.array(z.unknown()) }) })
     .safeParse(payload);
@@ -96,10 +112,12 @@ function parsePage(payload: unknown, publicTarget?: string, offset = 0) {
         continue;
     }
     const self = participants[0];
-    const lane = laneOf(self, queueId);
     const rawId = parsed.data.gameId;
     const id =
       typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId) : rawId;
+    const slot =
+      !publicTarget && typeof id === "number" ? assigned?.(id) : undefined;
+    const lane = laneOf(self, queueId, slot);
     result.push({
       id:
         typeof id === "number" && Number.isSafeInteger(id) && id > 0
@@ -142,12 +160,14 @@ export async function readPage(
   get: LocalRead,
   offset: number,
   publicTarget?: string,
+  assigned?: PositionLookup,
 ) {
   const raw = await get(
     `/lol-match-history/v1/products/lol/${publicTarget ?? "current-summoner"}/matches?begIndex=${offset}&endIndex=${offset + 20}`,
   );
   return (
-    raw && parsePage(JSON.parse(raw.toString("utf8")), publicTarget, offset)
+    raw &&
+    parsePage(JSON.parse(raw.toString("utf8")), publicTarget, offset, assigned)
   );
 }
 
@@ -155,10 +175,13 @@ export async function readPages(
   get: LocalRead,
   limit: HistoryLimit,
   publicTarget?: string,
+  assigned?: PositionLookup,
 ) {
   const games = new Map<number, RecentMatch>();
   for (let offset = 0; offset < limit; offset += 20) {
-    const page = await readPage(get, offset, publicTarget).catch(() => null);
+    const page = await readPage(get, offset, publicTarget, assigned).catch(
+      () => null,
+    );
     if (!page)
       return offset ? { games: [...games.values()], partial: true } : null;
     const before = games.size;
@@ -221,11 +244,14 @@ export function createHistoryReader(
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
+  assigned?: AssignedLane,
 ) {
   return (expected: string, limit: HistoryLimit = 20) =>
     withAccount<HistoryResult>(
       async (get) => {
-        const result = await readPages(get, limit);
+        const result = await readPages(get, limit, undefined, (game) =>
+          assigned?.(expected, game),
+        );
         return result ? { status: 200, ...result } : { status: 503 };
       },
       discover,

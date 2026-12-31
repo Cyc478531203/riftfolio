@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Activity, ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
+import type { positionBook } from "./positions";
 import { currentRanks, preferredRank } from "./rank";
 import {
   rankRoute,
   phaseRoute,
+  selectionRoute,
   sessionReader,
   readClient,
   riotRoot,
@@ -86,6 +88,7 @@ export function createProfileReader(
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
+  positions?: ReturnType<typeof positionBook>,
 ) {
   let ca: string | undefined;
   let last:
@@ -148,6 +151,13 @@ export function createProfileReader(
         };
       }
       const activity = activityFromPhase(phase);
+      if (positions) {
+        positions.begin(player.id, last.epoch);
+        if (phase?.toString("utf8").trim() === '"ChampSelect"') {
+          const raw = await read(session, ca, selectionRoute).catch(() => null);
+          positions.record(player.id, last.epoch, raw);
+        }
+      }
       if (
         Date.now() >= last.nextRank ||
         (activity === "idle" &&

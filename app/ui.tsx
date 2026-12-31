@@ -43,22 +43,6 @@ export function Portrait({
     </span>
   );
 }
-export function Inventory({ game }: { game: Game }) {
-  return (
-    <div className="gear">
-      {game.gear.map((id) => (
-        <span key={id} title={items[id]}>
-          <img
-            alt={items[id]}
-            src={"https://game.gtimg.cn/images/lol/act/img/item/" + id + ".png"}
-            onError={(e) => (e.currentTarget.hidden = true)}
-          />
-          <small>{items[id]?.[0]}</small>
-        </span>
-      ))}
-    </div>
-  );
-}
 export function Rune({ name }: { name: string }) {
   return (
     <span className="rune">

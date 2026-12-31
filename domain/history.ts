@@ -37,6 +37,25 @@ export interface RecentMatch extends RuneChoice {
   items?: number[];
 }
 
+export const queueFilters = [
+  { id: 0, label: "全部" },
+  { id: 420, label: "单双排" },
+  { id: 440, label: "灵活组排" },
+] as const;
+export type QueueFilter = (typeof queueFilters)[number]["id"];
+
+export function matchWindow(
+  games: RecentMatch[],
+  limit: HistoryLimit,
+  queue: QueueFilter,
+) {
+  const recent = games.slice(0, limit);
+  return {
+    sample: recent.length,
+    games: queue === 0 ? recent : recent.filter((g) => g.queue === queue),
+  };
+}
+
 export function historyStats(games: RecentMatch[]) {
   let kills = 0,
     deaths = 0,

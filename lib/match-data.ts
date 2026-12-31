@@ -8,32 +8,62 @@ type Fields = Record<string, unknown>;
 function fields(raw: unknown): Fields {
   return raw && typeof raw === "object" ? (raw as Fields) : {};
 }
-export function laneOf(raw: unknown, queue: number): Role | undefined {
+export function positionRole(value: unknown): Role | undefined {
+  if (typeof value !== "string") return;
+  switch (value.trim().toUpperCase()) {
+    case "TOP":
+      return "上单";
+    case "JUNGLE":
+      return "打野";
+    case "MID":
+    case "MIDDLE":
+      return "中单";
+    case "BOT":
+    case "BOTTOM":
+      return "下路";
+    case "UTILITY":
+    case "SUPPORT":
+      return "辅助";
+  }
+}
+export function laneOf(
+  raw: unknown,
+  queue: number,
+  assigned?: Role,
+): Role | undefined {
   if (![400, 420, 430, 440, 490].includes(queue)) return;
-  const p = fields(raw);
-  for (const position of [p.teamPosition, p.individualPosition]) {
-    switch (position) {
-      case "TOP":
-        return "上单";
-      case "JUNGLE":
-        return "打野";
-      case "MID":
-      case "MIDDLE":
-        return "中单";
-      case "BOTTOM":
-        return "下路";
-      case "UTILITY":
-      case "SUPPORT":
-        return "辅助";
-    }
+  if (assigned) return assigned;
+  const p = fields(raw),
+    stats = fields(p.stats);
+  for (const value of [
+    p.assignedPosition,
+    p.selectedPosition,
+    stats.assignedPosition,
+    stats.selectedPosition,
+    p.teamPosition,
+    stats.teamPosition,
+  ]) {
+    const role = positionRole(value);
+    if (role) return role;
   }
   const { lane, role } = fields(p.timeline);
+  // Never infer top (or any other lane) from a lack of Smite. Discard a
+  // contradictory inferred jungle role only when both spell IDs are known.
+  const spells = [p.spell1Id ?? p.summoner1Id, p.spell2Id ?? p.summoner2Id];
+  const noSmite = spells.every(
+    (id) =>
+      typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id !== 11,
+  );
+  const individual = positionRole(
+    p.individualPosition ?? stats.individualPosition,
+  );
+  if (individual && !(individual === "打野" && noSmite)) return individual;
   if (lane === "BOTTOM" || lane === "BOT") {
     if (role === "DUO_SUPPORT") return "辅助";
     if (role === "DUO_CARRY") return "下路";
   }
   if (lane === "TOP") return "上单";
-  if (lane === "JUNGLE") return "打野";
+  if (lane === "JUNGLE" && !noSmite) return "打野";
   if (lane === "MIDDLE" || lane === "MID") return "中单";
 }
 

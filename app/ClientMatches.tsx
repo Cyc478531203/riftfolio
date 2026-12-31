@@ -14,11 +14,12 @@ import { type ClientView } from "@/domain/identity";
 import {
   historyStats,
   historyLimits,
+  matchWindow,
+  queueFilters,
+  type QueueFilter,
   type RecentMatch,
   type HistoryLimit,
 } from "@/domain/history";
-import { RunePair } from "./RunePair";
-import { items } from "@/domain/games";
 import { MatchBoard, type MatchNavigation } from "./Scoreboard";
 import type { MatchSession } from "@/domain/matchSession";
 import { useWorkspace } from "./context";
@@ -239,68 +240,43 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
   const id = ids[g.champion];
   const label = g.remake ? "重开" : g.win ? "胜利" : "失败";
   const name = hero[id]?.name || "英雄 #" + g.champion;
+  const mode = queues[g.queue] || "队列 " + g.queue;
+  const role =
+    g.lane ?? ([400, 420, 430, 440, 490].includes(g.queue) ? "分路未知" : "");
   return (
-    <div
+    <button
+      type="button"
       className={"localGame " + (g.remake ? "remake" : g.win ? "win" : "loss")}
+      onClick={open}
+      aria-haspopup="dialog"
+      aria-label={`${label} ${name} ${mode} ${role} ${g.kills} / ${g.deaths} / ${g.assists} 查看详情`}
     >
       <span className="result">{label}</span>
       <span className="rowIdentity">
-        {hero[id] && <Portrait id={id} size={46} square />}
+        {hero[id] && <Portrait id={id} size={44} square />}
         <span>
           <b>{name}</b>
           <small>
-            {queues[g.queue] || "队列 " + g.queue}
-            {g.lane ? " · " + g.lane : ""}
+            <span className="compactMode">
+              {mode}
+              {role && " · "}
+            </span>
+            {role}
           </small>
         </span>
       </span>
+      <span className="rowMode">{mode}</span>
       <span className="rowPerformance">
         <strong className="lineScore">
           {g.kills} / <em>{g.deaths}</em> / {g.assists}
         </strong>
         <small>击杀 / 死亡 / 助攻</small>
       </span>
-      <span className="rowBuild">
-        <RunePair keystone={g.keystone} secondaryStyle={g.secondaryStyle} />
-        {(g.items ?? []).map((item, i) => (
-          <span
-            key={i}
-            className="rowItem"
-            title={items[item] ?? "装备 #" + item}
-          >
-            <img
-              loading="lazy"
-              alt={items[item] ?? "装备 #" + item}
-              referrerPolicy="no-referrer"
-              src={
-                "https://game.gtimg.cn/images/lol/act/img/item/" + item + ".png"
-              }
-              onError={(e) => (e.currentTarget.hidden = true)}
-            />
-          </span>
-        ))}
-      </span>
-      <button
-        className="rowExpand"
-        onClick={open}
-        aria-haspopup="dialog"
-        aria-label={
-          label +
-          " " +
-          name +
-          " " +
-          g.kills +
-          " / " +
-          g.deaths +
-          " / " +
-          g.assists +
-          " 查看详情"
-        }
-      >
+      <span className="rowExpand">
         <span>详情</span>
         <ChevronRight size={17} />
-      </button>
-    </div>
+      </span>
+    </button>
   );
 }
 
@@ -325,18 +301,35 @@ export function MatchList({
   const [selected, setSelected] = useState<RecentMatch | null>(null);
   const [offlineLimit, setOfflineLimit] = useState<HistoryLimit>(limit);
   const count = changeLimit ? limit : offlineLimit;
-  const games = result?.slice(0, count);
+  const [queue, setQueue] = useState<QueueFilter>(0);
+  const { games, sample } = matchWindow(result ?? [], count, queue);
+  const queueName = queueFilters.find((item) => item.id === queue)!.label;
   return (
     <section className="panel clientMatches">
       <header>
         <div className="matchSearch">
-          <h2>近期战绩 {games && <small>{games.length} 场</small>}</h2>
+          <h2>近期战绩 {result && <small>{games.length} 场</small>}</h2>
           <button className="plain" onClick={search}>
             <Search size={15} />
             查找召唤师
           </button>
         </div>
         <div className="historyControls">
+          <div
+            className="historyLimit queueFilter"
+            role="group"
+            aria-label="对局队列"
+          >
+            {queueFilters.map(({ id, label }) => (
+              <button
+                key={id}
+                aria-pressed={queue === id}
+                onClick={() => setQueue(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="historyLimit" role="group" aria-label="战绩场次">
             {historyLimits.map((n) => (
               <button
@@ -365,19 +358,28 @@ export function MatchList({
         </div>
       </header>
       {children}
-      {games?.length ? (
+      {sample ? (
         <>
           <Summary games={games} />
-          <div className="historyLegend">
+          <div className="historyLegend" role="status">
             <span>
               {loading
                 ? "正在更新…"
-                : games.length < count
-                  ? "已加载 " + games.length + " / " + count + " 场"
-                  : "近 " + count + " 场"}
+                : (sample < count
+                    ? "已加载 " + sample + " / " + count + " 场"
+                    : "近 " + count + " 场") +
+                  (queue ? " · " + queueName + " " + games.length + " 场" : "")}
             </span>
             <span>重开不计入统计 · 未知位置不计入分路</span>
           </div>
+          {!games.length && !loading && (
+            <p className="empty">
+              最近 {sample} 场中没有{queueName}对局。
+              <button className="plain" onClick={() => setQueue(0)}>
+                查看全部
+              </button>
+            </p>
+          )}
           <div className="historyRows">
             {games.map((g) => (
               <GameRow key={g.started} game={g} open={() => setSelected(g)} />

@@ -176,6 +176,7 @@ export function sessionReader() {
 }
 
 export const rankRoute = "/lol-ranked/v1/current-ranked-stats";
+export const selectionRoute = "/lol-champ-select/v1/session";
 export const phaseRoute = "/lol-gameflow/v1/gameflow-phase";
 export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
@@ -183,6 +184,7 @@ export const historyRoute =
 export type ClientRoute =
   | `/lol-ranked/v1/ranked-stats/${string}`
   | typeof rankRoute
+  | typeof selectionRoute
   | typeof phaseRoute
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
@@ -201,6 +203,7 @@ export function readClient(
     path !== "/lol-summoner/v1/current-summoner" &&
     path !== rankRoute &&
     !/^\/lol-ranked\/v1\/ranked-stats\/[a-zA-Z0-9_-]{20,128}$/.test(path) &&
+    path !== selectionRoute &&
     path !== phaseRoute &&
     path !== historyRoute &&
     !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(

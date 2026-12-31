@@ -50,8 +50,12 @@ test("a login boundary invalidates a pending read, including a same-account logi
   });
   const block = Promise.withResolvers<void>();
   let delayed = false;
+  let discoveries = 0;
   const manager = createLiveProfiles(
-    async () => ({ port: 3000, password: "fake-session" }),
+    async () => {
+      discoveries++;
+      return { port: 3000, password: "fake-session" };
+    },
     async () => "test",
     () => socket as unknown as WebSocket,
     (find, root) =>
@@ -77,6 +81,9 @@ test("a login boundary invalidates a pending read, including a same-account logi
   assert.equal(topics.length, 3);
   assert.ok(!topics.includes("OnJsonApiEvent"));
   assert.equal(lines.at(-1), "live\n");
+  await manager.discover();
+  await manager.discover();
+  assert.equal(discoveries, 1);
   delayed = true;
   const stale = manager.read();
   socket.emit("message", Buffer.from(event(current, "Delete")));
@@ -93,6 +100,8 @@ test("a login boundary invalidates a pending read, including a same-account logi
   assert.doesNotMatch(lines.join(""), /private|fake-session|007/);
   res.emit("close");
   assert.ok(socket.terminated);
+  await manager.discover();
+  assert.equal(discoveries, 2);
 });
 test("watch decoder accepts split lines and discards unknown payloads", async () => {
   const output: string[] = [];

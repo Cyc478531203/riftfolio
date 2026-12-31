@@ -93,6 +93,10 @@ export function MatchBoard({
     }
   }
   const remake = game.remake || data?.remake;
+  const candidates = data?.players.filter(
+    (p) => p.champion === game.champion && (remake || p.win === game.win),
+  );
+  const subject = candidates?.length === 1 ? candidates[0] : undefined;
   return (
     <dialog
       className="scoreDialog"
@@ -112,6 +116,22 @@ export function MatchBoard({
             <X size={20} />
           </button>
         </header>
+        {opening && (
+          <div className="scorePending" role="status">
+            <RefreshCw size={15} className="spin" />
+            <span>
+              正在读取 {opening.name}#{opening.tag} 的公开战绩…
+            </span>
+            <button
+              onClick={() => {
+                pending.current?.abort();
+                setOpening(undefined);
+              }}
+            >
+              取消
+            </button>
+          </div>
+        )}
         {notice && (
           <p role="alert" className="scoreAlert">
             {notice}
@@ -136,9 +156,9 @@ export function MatchBoard({
                   </header>
                   {rows.map((p, i) => {
                     const champ = championByNumber[p.champion];
-                    const highlighted =
-                      p.champion === game.champion &&
-                      (remake || p.win === game.win);
+                    const highlighted = p === subject;
+                    const lane =
+                      highlighted && !query ? (game.lane ?? p.lane) : p.lane;
                     return (
                       <div
                         key={i}
@@ -159,7 +179,7 @@ export function MatchBoard({
                                   "访问 " + p.name + "#" + p.tag + " 的主页"
                                 }
                               >
-                                <b>{opening === p ? "查询中…" : p.name}</b>
+                                <b>{p.name}</b>
                                 <span>#{p.tag}</span>
                                 <ArrowUpRight size={14} />
                               </button>
@@ -168,7 +188,7 @@ export function MatchBoard({
                             )}
                             <small>
                               {hero[champ]?.name ?? "英雄 #" + p.champion}
-                              {p.lane ? " · " + p.lane : ""}
+                              {lane ? " · " + lane : ""}
                             </small>
                           </div>
                         </div>

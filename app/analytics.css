@@ -138,10 +138,6 @@
     gap: 6px;
     font-size: 0.93rem;
   }
-  .dashboard .gear > span {
-    width: 25px;
-    height: 25px;
-  }
   .recordSummary button {
     padding: 10px;
     gap: 6px;
@@ -150,13 +146,6 @@
 @media (min-width: 941px) and (max-width: 1150px) {
   .dashboard .gameRow {
     grid-template-columns: 59px 100px 91px 77px minmax(0, 1fr) 14px;
-  }
-  .dashboard .gear {
-    gap: 3px;
-  }
-  .dashboard .gear > span {
-    width: 22px;
-    height: 22px;
   }
   .recordSummary button span {
     width: 100%;
@@ -217,10 +206,6 @@
   .dashboard .gameRow {
     grid-template-columns: 56px 80px minmax(0, 1fr) 12px;
     min-height: 68px;
-  }
-  .dashboard .gear > span {
-    width: 20px;
-    height: 20px;
   }
   .laneDelta {
     display: none;

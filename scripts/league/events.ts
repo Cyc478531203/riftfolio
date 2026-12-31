@@ -2,6 +2,7 @@ import WebSocket from "ws";
 import type { ServerResponse } from "node:http";
 import type { ClientSignal } from "../../domain/identity";
 import { sessionReader, riotRoot, phaseRoute, type Session } from "./client";
+import { positionBook } from "./positions";
 import { createProfileReader } from "./profile";
 
 const summoner = "/lol-summoner/v1/current-summoner";
@@ -57,7 +58,8 @@ export function createLiveProfiles(
   let verifiedUntil = 0;
   let retryAt = 0;
   let refresh: ReturnType<typeof setTimeout> | undefined;
-  let reader = createReader(find, root);
+  let positions = positionBook();
+  let reader = createReader(find, root, undefined, positions);
 
   function send(message: ClientSignal) {
     for (const stream of listeners) {
@@ -67,7 +69,8 @@ export function createLiveProfiles(
   }
   function invalidate() {
     clearTimeout(refresh);
-    reader = createReader(find, root);
+    positions = positionBook();
+    reader = createReader(find, root, undefined, positions);
     send("reset");
   }
   function detach() {
@@ -165,9 +168,19 @@ export function createLiveProfiles(
     res.write("refresh\n");
   }
   return {
+    // Reuse only a currently authenticated local socket. withAccount still
+    // verifies the current summoner via HTTPS before and after every request.
+    discover: async () =>
+      attached &&
+      socket?.readyState === WebSocket.OPEN &&
+      Date.now() < verifiedUntil
+        ? attached
+        : discover(),
+    assignedLane: (owner: string, game: number) => positions.lane(owner, game),
     read: async () => {
       const current = reader;
       const result = await current();
+      if (current === reader && result.state !== "connected") positions.clear();
       return reader === current ? result : { state: "waiting" as const };
     },
     watch,
