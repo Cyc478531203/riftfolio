@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { profilePath, historyPath, type ClientStatus } from "@/domain/identity";
+import { watchSignals } from "./clientEvents";
+import {
+  profilePath,
+  historyPath,
+  watchPath,
+  pairPath,
+  type ClientStatus,
+} from "@/domain/identity";
 import {
   initialSession,
   matchSession,
@@ -42,16 +49,56 @@ function localRequest(
     referrerPolicy: "no-referrer",
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.any([
-      signal,
-      AbortSignal.timeout(path === profilePath ? 15000 : 30000),
-    ]),
+    signal:
+      path === watchPath
+        ? signal
+        : AbortSignal.any([
+            signal,
+            AbortSignal.timeout(path === profilePath ? 15000 : 30000),
+          ]),
   });
 }
 
 export function useLocalClient() {
   const [session, dispatch] = useReducer(matchSession, initialSession);
   const [link, setLink] = useState("");
+  const [live, setLive] = useState(false);
+  const [launchError, setLaunchError] = useState(false);
+  useEffect(() => {
+    if (
+      !__RIFT_STANDALONE__ ||
+      ![previewOrigin, webOrigin].includes(location.origin)
+    )
+      return;
+    const ticket = /^#rift-open=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+    if (!ticket) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      try {
+        const response = await localRequest(
+          ticket,
+          pairPath,
+          controller.signal,
+        );
+        if (!response.ok) throw Error();
+        const payload = (await response.json()) as { link?: string };
+        if (!payload.link || !/^[0-9a-f]{16}$/.test(payload.link))
+          throw Error();
+        if (!controller.signal.aborted) setLink(payload.link);
+      } catch {
+        if (!controller.signal.aborted) setLaunchError(true);
+      }
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
   const disconnect = useCallback(() => {
     setLink("");
     dispatch({ type: "exit" });
@@ -64,10 +111,13 @@ export function useLocalClient() {
       dispatch({ type: "client", client: { state: "browser" } });
       return;
     }
+    const channel = new AbortController();
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+    let queued = false;
     let running: AbortController | undefined;
     let previous = "";
     async function poll(manual = false) {
-      if (running) return;
+      if (running || channel.signal.aborted) return;
       const request = new AbortController();
       running = request;
       if (manual) setBusy(true);
@@ -98,13 +148,46 @@ export function useLocalClient() {
         if (running === request) {
           running = undefined;
           setBusy(false);
+          if (queued) {
+            queued = false;
+            void poll();
+          }
         }
       }
     }
     function stop() {
+      channel.abort();
+      clearTimeout(reconnect);
+      queued = false;
       running?.abort();
       running = undefined;
       previous = "";
+      setLive(false);
+    }
+    async function subscribe() {
+      await watchSignals(
+        () => localRequest(link, watchPath, channel.signal),
+        channel.signal,
+        (message) => {
+          if (channel.signal.aborted) return;
+          if (message === "live" || message === "fallback") {
+            setLive(message === "live");
+            return;
+          }
+          if (message === "reset") {
+            running?.abort();
+            running = undefined;
+            previous = "";
+            queued = false;
+            dispatch({ type: "client", client: { state: "waiting" } });
+          }
+          if (running) queued = true;
+          else void poll();
+        },
+      );
+      if (channel.signal.aborted) return;
+      setLive(false);
+      reconnect = setTimeout(subscribe, 10000);
     }
     function exit() {
       stop();
@@ -115,6 +198,7 @@ export function useLocalClient() {
       void poll();
     }
     check.current = () => void poll(true);
+    void subscribe();
     resume();
     const timer = setInterval(resume, 5000);
     document.addEventListener("visibilitychange", resume);
@@ -184,7 +268,10 @@ export function useLocalClient() {
       if (res.status === 403) return "连接码不正确，或助手与当前网址不匹配。";
       if (!res.ok || !((await res.json()) as ClientStatus)?.state)
         throw Error();
-      if (!signal.aborted) setLink(code);
+      if (!signal.aborted) {
+        setLaunchError(false);
+        setLink(code);
+      }
       return "";
     } catch {
       return "未连接到助手。请确认助手已启动、网址一致，且浏览器允许访问本地网络。";
@@ -260,6 +347,10 @@ export function useLocalClient() {
         401: "本机账号已变化，请重新登录后查询。",
         403: "该玩家的战绩未公开或无法确认公开状态。",
         404: "未找到该玩家，请核对大区和完整 ID。",
+        502:
+          query.region === "local"
+            ? "客户端未返回可验证的召唤师资料或战绩，请稍后重试。"
+            : "上游战绩服务暂时无法返回完整数据。",
         429: "查询过于频繁，请稍后重试。",
         503:
           query.region === "cn"
@@ -313,7 +404,14 @@ export function useLocalClient() {
     setHistoryLimit: (limit: HistoryLimit) =>
       dispatch({ type: "limit", limit }),
     loadDetail,
-    pairing: { canPair, paired: !!link, connect, disconnect },
+    pairing: {
+      canPair,
+      paired: !!link,
+      live,
+      launchError,
+      connect,
+      disconnect,
+    },
     lookup,
     client,
     session,

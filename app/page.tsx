@@ -332,7 +332,12 @@ function Session({
                     </div>
                     <div className="server">
                       {searched ? (
-                        <span className="connectionHint">按 ID 查询</span>
+                        <button
+                          className="backHistory"
+                          onClick={() => showResult(null)}
+                        >
+                          {account || retained ? "返回我的战绩" : "退出查询"}
+                        </button>
                       ) : retained ? (
                         <span className="connectionHint">
                           上次登录 · 仅供回看
@@ -340,7 +345,9 @@ function Session({
                       ) : (
                         <>
                           <span className="liveDot" />
-                          已连接 · 自动同步资料
+                          {pairing.live
+                            ? "已连接 · 实时监听"
+                            : "已连接 · 定时检测"}
                         </>
                       )}
                     </div>
@@ -357,13 +364,7 @@ function Session({
                 )}
               </div>
             </div>
-            {searched && (
-              <div className="sync">
-                <button onClick={() => showResult(null)}>
-                  {account || retained ? "返回我的战绩" : "退出查询"}
-                </button>
-              </div>
-            )}
+
             {demo && account && (
               <div className="sync">
                 <button onClick={() => switchPlayer(account)}>
@@ -371,7 +372,9 @@ function Session({
                 </button>
               </div>
             )}
-            {!searched && <RankCrest player={player} />}
+            {(!searched || searched.data.player.ranks) && (
+              <RankCrest player={player} />
+            )}
           </section>
         ) : (
           section !== "BP 沙盘" && (
@@ -421,6 +424,7 @@ function Session({
         )}
         {searched && (
           <MatchList
+            search={() => setPopup("search")}
             key={searched.data.player.id + searched.query.region}
             query={searched.query}
             loadDetail={loadDetail}
@@ -440,6 +444,7 @@ function Session({
           <LockedMatches
             search={() => setPopup("search")}
             pair={pair}
+            launchError={pairing.launchError}
             client={client}
             busy={busy}
             retry={retry}
@@ -447,6 +452,7 @@ function Session({
         )}
         {history && !searched && (account || retained) && !demo && (
           <ClientMatches
+            search={() => setPopup("search")}
             session={session}
             refresh={refreshHistory}
             loadDetail={loadDetail}

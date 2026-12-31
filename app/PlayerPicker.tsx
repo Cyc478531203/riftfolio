@@ -84,6 +84,31 @@ export function Finder({
   const [tag, setTag] = useState("");
   const nameField = useRef<HTMLInputElement>(null);
   const tagField = useRef<HTMLInputElement>(null);
+  const [sources, setSources] = useState<{ cn: boolean; riot: boolean }>();
+  useEffect(() => {
+    const request = new AbortController();
+    fetch("/api/players", {
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+      signal: request.signal,
+    })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (
+          !request.signal.aborted &&
+          typeof data === "object" &&
+          data !== null &&
+          "cn" in data &&
+          "riot" in data &&
+          typeof data.cn === "boolean" &&
+          typeof data.riot === "boolean"
+        )
+          setSources({ cn: data.cn, riot: data.riot });
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, []);
   const [region, setRegion] = useState<Region>(local ? "local" : "cn");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,9 +119,11 @@ export function Finder({
     setBusy(false);
     setError("");
   }
+  const unavailable =
+    region !== "local" && sources && !sources[region === "cn" ? "cn" : "riot"];
   const invalid = !!tag && !/^[0-9a-zA-Z]{1,5}$/.test(tag);
   async function search() {
-    if (busy) return;
+    if (busy || unavailable) return;
     const query = parseQuery({ name, tag, region });
     if (!query) {
       setError("请填写玩家名和 # 后的编号。");
@@ -122,9 +149,10 @@ export function Finder({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  const found: Player[] = (local ? [local, ...players] : []).filter((p) =>
-    matchesIdentity(p, name, tag),
-  );
+  const found =
+    local && region === "local" && matchesIdentity(local, name, tag)
+      ? [local]
+      : [];
   const heroes = tag ? [] : searchHeroes(name).slice(0, 6);
   function changeName(value: string) {
     const identity = splitIdentity(value);
@@ -225,13 +253,38 @@ export function Finder({
         <button
           className="primary"
           type="button"
-          disabled={busy || invalid || !name.trim() || !tag}
+          disabled={busy || invalid || unavailable || !name.trim() || !tag}
           onClick={() => void search()}
         >
           {busy ? "查询中…" : "查询战绩"}
         </button>
       </div>
-      {invalid || error ? (
+      {unavailable ? (
+        <div role="status" className="lookupError">
+          <p className="queryHint">
+            {region === "cn"
+              ? "当前网站尚未接入国服在线战绩。登录游戏并连接本机助手，可查询同区玩家。"
+              : "当前网站尚未配置此大区的 Riot 数据服务。"}
+          </p>
+          {local ? (
+            <button
+              className="secondary"
+              onClick={() => {
+                reset();
+                setRegion("local");
+              }}
+            >
+              切换到本机所在区
+            </button>
+          ) : (
+            pair && (
+              <button className="secondary" onClick={pair}>
+                连接本机助手
+              </button>
+            )
+          )}
+        </div>
+      ) : invalid || error ? (
         <div role="alert" className="lookupError">
           <p className="tagError">
             {invalid ? "编号最多 5 位，可使用数字和英文字母。" : error}
@@ -247,7 +300,7 @@ export function Finder({
           {busy
             ? "正在查询公开对局…"
             : region === "local"
-              ? "在当前客户端大区查询公开战绩。"
+              ? "粘贴完整 ID（如 青雾#01234），在当前客户端大区查询公开战绩。"
               : "可粘贴「青雾#01234」。查询时会将 ID 发送至所选大区的数据服务。"}
         </p>
       )}
@@ -259,10 +312,26 @@ export function Finder({
           onClick={() => select(p)}
         >
           <Identity player={p} />
-          <small>{isLocalPlayer(p) ? "本机登录" : "演示 · " + p.rank}</small>
+          <small>本机登录</small>
           <ChevronRight size={16} />
         </button>
       ))}
+      {local && !name && !tag && (
+        <details className="demoChoices">
+          <summary>浏览演示账号（虚构数据）</summary>
+          {players.map((p) => (
+            <button
+              className="found playerOption"
+              key={p.id}
+              onClick={() => select(p)}
+            >
+              <Identity player={p} />
+              <small>演示 · {p.rank}</small>
+              <ChevronRight size={16} />
+            </button>
+          ))}
+        </details>
+      )}
       {heroes.length > 0 && <h3>英雄</h3>}
       {heroes.map((h) => (
         <button className="found" key={h.id} onClick={() => study(h.id)}>
@@ -379,6 +448,13 @@ export function AccountPicker({
         <Monitor size={17} />
         {messages[client.state]}
       </h3>
+      {pairing.paired && (
+        <p className="queryHint">
+          {pairing.live
+            ? "实时监听登录、退出与对局变化"
+            : "已连接折跃助手，正在定时检查客户端"}
+        </p>
+      )}
       {client.state === "connected" ? (
         <button
           className="found playerOption"

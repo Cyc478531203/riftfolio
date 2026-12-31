@@ -1,7 +1,12 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { detailPath } from "../../domain/history";
-import { historyPath, profilePath } from "../../domain/identity";
+import {
+  historyPath,
+  profilePath,
+  watchPath,
+  pairPath,
+} from "../../domain/identity";
 import {
   lookupPath,
   previewOrigin,
@@ -17,7 +22,14 @@ const allowedHeaders = [
   "x-rift-search",
   "x-rift-count",
 ];
-export function bridge(code: string, preview: boolean, serve = localReads()) {
+export function bridge(
+  code: string,
+  preview: boolean,
+  serve = localReads(),
+  launchTicket?: string,
+) {
+  const expires = Date.now() + 60000;
+  let ticket = launchTicket ? Buffer.from(launchTicket) : undefined;
   const origin = preview ? previewOrigin : webOrigin;
   const secret = Buffer.from(code);
   let pending = 0;
@@ -34,9 +46,14 @@ export function bridge(code: string, preview: boolean, serve = localReads()) {
         headers.host !== companionHost + ":" + socket.localPort ||
         socket.remoteAddress !== companionHost ||
         headers.origin !== origin ||
-        ![profilePath, historyPath, lookupPath, detailPath].includes(
-          req.url || "",
-        )
+        ![
+          profilePath,
+          historyPath,
+          lookupPath,
+          detailPath,
+          watchPath,
+          pairPath,
+        ].includes(req.url || "")
       ) {
         res.writeHead(403).end();
         return;
@@ -76,13 +93,26 @@ export function bridge(code: string, preview: boolean, serve = localReads()) {
         return;
       }
       const sent = Buffer.from(String(headers["x-rift-link"] || ""));
+      const pairing = req.url === pairPath;
+      const expected = pairing
+        ? Date.now() < expires
+          ? ticket
+          : undefined
+        : secret;
       if (
         req.method !== "GET" ||
         headers["x-riftfolio-local"] !== "1" ||
-        sent.length !== secret.length ||
-        !timingSafeEqual(secret, sent)
+        !expected ||
+        sent.length !== expected.length ||
+        !timingSafeEqual(expected, sent)
       ) {
         res.writeHead(403).end();
+        return;
+      }
+      if (pairing) {
+        ticket = undefined;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ link: code }));
         return;
       }
       pending++;

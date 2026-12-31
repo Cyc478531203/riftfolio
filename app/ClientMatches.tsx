@@ -46,12 +46,14 @@ export function LockedMatches({
   retry,
   search,
   pair,
+  launchError,
 }: {
   client: Exclude<ClientView, { state: "connected" }>;
   busy: boolean;
   retry: () => void;
   search: () => void;
   pair?: () => void;
+  launchError?: boolean;
 }) {
   const { navigate } = useWorkspace();
   return (
@@ -67,7 +69,11 @@ export function LockedMatches({
               ? "正在检查登录状态"
               : "查询召唤师战绩"}
           </h1>
-          <p>{guidance[client.state]}</p>
+          <p>
+            {launchError && client.state === "browser"
+              ? "自动连接已失效或未获得本地网络权限，请在助手窗口查看连接码并手动连接。"
+              : guidance[client.state]}
+          </p>
         </div>
         <div className="lookupActions">
           <button className="primary" onClick={search}>
@@ -117,12 +123,14 @@ const ids: Record<number, string> = championIds;
 
 export function ClientMatches({
   session,
+  search,
   refresh,
   changeLimit,
   ...navigation
 }: MatchNavigation & {
   changeLimit: (limit: HistoryLimit) => void;
   session: MatchSession;
+  search: () => void;
   refresh: () => void;
 }) {
   const { snapshot, status, client } = session;
@@ -139,6 +147,7 @@ export function ClientMatches({
   return (
     <MatchList
       {...navigation}
+      search={search}
       limit={session.limit ?? 20}
       changeLimit={retained || oldHelper ? undefined : changeLimit}
       result={snapshot?.games}
@@ -297,6 +306,7 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
 
 export function MatchList({
   result,
+  search,
   loading,
   refresh,
   children,
@@ -305,6 +315,7 @@ export function MatchList({
   ...navigation
 }: MatchNavigation & {
   result?: RecentMatch[];
+  search: () => void;
   loading: boolean;
   refresh?: () => void;
   children?: React.ReactNode;
@@ -318,7 +329,13 @@ export function MatchList({
   return (
     <section className="panel clientMatches">
       <header>
-        <h2>近期战绩 {games && <small>{games.length} 场</small>}</h2>
+        <div className="matchSearch">
+          <h2>近期战绩 {games && <small>{games.length} 场</small>}</h2>
+          <button className="plain" onClick={search}>
+            <Search size={15} />
+            查找召唤师
+          </button>
+        </div>
         <div className="historyControls">
           <div className="historyLimit" role="group" aria-label="战绩场次">
             {historyLimits.map((n) => (

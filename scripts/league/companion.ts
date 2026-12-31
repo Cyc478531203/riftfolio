@@ -1,4 +1,5 @@
 import { localLogger } from "../logs/local";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   companionHost,
@@ -10,7 +11,42 @@ import { bridge } from "./bridge";
 
 const code = randomBytes(8).toString("hex");
 const preview = process.argv.includes("--preview");
-const server = bridge(code, preview);
+const launchTicket = process.argv.includes("--open")
+  ? randomBytes(16).toString("hex")
+  : undefined;
+const server = bridge(code, preview, undefined, launchTicket);
+
+function launch(ticket: string) {
+  // Only the two configured origins are allowed. The fragment isn't sent to
+  // the web server. The helper accepts it once, for no longer than a minute.
+  const target =
+    (preview ? previewOrigin : webOrigin) + "/#rift-open=" + ticket;
+  const failed = (error: Error | null) => {
+    if (error) console.warn("无法自动打开网页，请手动访问上方地址并连接。");
+  };
+  if (process.platform === "win32") {
+    execFile(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath $env:RIFTFOLIO_OPEN_URL -WindowStyle Normal",
+      ],
+      {
+        windowsHide: true,
+        env: { ...process.env, RIFTFOLIO_OPEN_URL: target },
+      },
+      failed,
+    );
+  } else {
+    execFile(
+      process.platform === "darwin" ? "open" : "xdg-open",
+      [target],
+      failed,
+    );
+  }
+}
 const log = localLogger("companion");
 server.prependListener("request", log.observe);
 server.once("close", () => log.lifecycle("stopped"));
@@ -28,6 +64,7 @@ server.listen(companionPort, companionHost, () => {
       " 点击「连接本机助手」。",
   );
   console.log("本次连接码（请勿分享）", code.match(/.{4}/g)!.join("-"));
+  if (launchTicket) launch(launchTicket);
 });
 function stop() {
   server.close();

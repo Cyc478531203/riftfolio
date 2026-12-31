@@ -315,3 +315,31 @@
     max-width: 8rem;
   }
 }
+.matchSearch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.matchSearch button {
+  color: var(--mint);
+  font-size: 13px;
+}
+.demoChoices {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.demoChoices summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.backHistory {
+  font-size: 13px;
+  color: var(--mint);
+  font-weight: 600;
+  padding-block: 3px;
+}
+.backHistory:hover {
+  text-decoration: underline;
+}

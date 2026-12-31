@@ -12,6 +12,12 @@ type Sources = Pick<
   Cloudflare.Env,
   "RIOT_API_KEY" | "CN_MATCH_URL" | "CN_MATCH_TOKEN"
 >;
+export function configuredSources(env: Sources) {
+  return {
+    cn: !!(env.CN_MATCH_URL && env.CN_MATCH_TOKEN),
+    riot: !!env.RIOT_API_KEY,
+  };
+}
 const natural = z.number().int().nonnegative().safe();
 const performance = z.object({
   championId: natural.positive(),

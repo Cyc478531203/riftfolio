@@ -1,0 +1,175 @@
+import WebSocket from "ws";
+import type { ServerResponse } from "node:http";
+import type { ClientSignal } from "../../domain/identity";
+import { sessionReader, riotRoot, phaseRoute, type Session } from "./client";
+import { createProfileReader } from "./profile";
+
+const summoner = "/lol-summoner/v1/current-summoner";
+const login = "/lol-login/v1/session";
+const topics = [summoner, login, phaseRoute].map(
+  (uri) => "OnJsonApiEvent" + uri.replaceAll("/", "_"),
+);
+
+// No raw client events, identities or session data cross the local bridge.
+export function signalFor(raw: string): ClientSignal | undefined {
+  try {
+    const [opcode, topic, event] = JSON.parse(raw);
+    if (opcode !== 8 || !topics.includes(topic) || !event) return;
+    const { uri, eventType, data } = event;
+    if (uri === summoner || uri === login) {
+      if (
+        eventType === "Delete" ||
+        (uri === login &&
+          ["LOGGING_OUT", "LOGGED_OUT", "LoggingOut", "LoggedOut"].includes(
+            data?.state,
+          ))
+      )
+        return "reset";
+      return "refresh";
+    }
+    if (uri === phaseRoute) return "refresh";
+  } catch {
+    /* Ignore malformed and unrelated notifications. */
+  }
+}
+
+function openEvents(session: Session, ca: string) {
+  return new WebSocket("wss://127.0.0.1:" + session.port + "/", {
+    ca,
+    auth: "riot:" + session.password,
+    rejectUnauthorized: true,
+    followRedirects: false,
+    perMessageDeflate: false,
+    maxPayload: 256 * 1024,
+    handshakeTimeout: 3500,
+  });
+}
+
+export function createLiveProfiles(
+  discover = sessionReader(),
+  root = riotRoot,
+  open = openEvents,
+  createReader = createProfileReader,
+) {
+  const listeners = new Set<ServerResponse>();
+  let socket: WebSocket | undefined;
+  let attached: Session | undefined;
+  let verifiedUntil = 0;
+  let retryAt = 0;
+  let refresh: ReturnType<typeof setTimeout> | undefined;
+  let reader = createReader(find, root);
+
+  function send(message: ClientSignal) {
+    for (const stream of listeners) {
+      if (!stream.destroyed && !stream.writableEnded)
+        stream.write(message + "\n");
+    }
+  }
+  function invalidate() {
+    clearTimeout(refresh);
+    reader = createReader(find, root);
+    send("reset");
+  }
+  function detach() {
+    clearTimeout(refresh);
+    const old = socket;
+    socket = undefined;
+    attached = undefined;
+    verifiedUntil = 0;
+    old?.terminate();
+  }
+  async function find() {
+    if (
+      attached &&
+      socket?.readyState === WebSocket.OPEN &&
+      Date.now() < verifiedUntil
+    )
+      return attached;
+    const session = await discover();
+    if (!session || session === "multiple") {
+      if (socket) {
+        detach();
+        send("fallback");
+      }
+      return session;
+    }
+    if (!listeners.size) return session;
+    if (
+      socket &&
+      session.port === attached?.port &&
+      session.password === attached.password
+    ) {
+      verifiedUntil = Date.now() + 30000;
+      return session;
+    }
+    if (socket) {
+      detach();
+      send("fallback");
+    }
+    if (Date.now() < retryAt) return session;
+    try {
+      const ca = await root();
+      if (!listeners.size) return session;
+      const client = open(session, ca);
+      socket = client;
+      attached = session;
+      verifiedUntil = Date.now() + 30000;
+      client.on("open", () => {
+        if (socket !== client) return;
+        for (const topic of topics) client.send(JSON.stringify([5, topic]));
+        send("live");
+      });
+      client.on("message", (raw) => {
+        if (socket !== client) return;
+        const signal = signalFor(raw.toString());
+        if (signal === "reset") invalidate();
+        else if (signal === "refresh") {
+          clearTimeout(refresh);
+          refresh = setTimeout(() => send("refresh"), 90);
+        }
+      });
+      client.on("error", () => client.terminate());
+      client.on("close", () => {
+        if (socket !== client) return;
+        socket = undefined;
+        attached = undefined;
+        retryAt = Date.now() + 3500;
+        send("fallback");
+        send("refresh");
+      });
+    } catch {
+      retryAt = Date.now() + 5000;
+    }
+    return session;
+  }
+
+  function watch(res: ServerResponse) {
+    if (listeners.size >= 4) {
+      res.writeHead(429).end();
+      return;
+    }
+    listeners.add(res);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "private, no-store, no-transform");
+    res.write(socket?.readyState === WebSocket.OPEN ? "live\n" : "fallback\n");
+    const heartbeat = setInterval(() => {
+      if (!res.destroyed) res.write("\n");
+    }, 10000);
+    res.once("close", () => {
+      clearInterval(heartbeat);
+      listeners.delete(res);
+      if (!listeners.size) detach();
+    });
+    // Trigger a fresh read on first subscription even if the HTTP profile
+    // request finished before this stream attached.
+    res.write("refresh\n");
+  }
+  return {
+    read: async () => {
+      const current = reader;
+      const result = await current();
+      return reader === current ? result : { state: "waiting" as const };
+    },
+    watch,
+  };
+}

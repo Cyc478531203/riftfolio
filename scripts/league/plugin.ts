@@ -6,8 +6,9 @@ import { detailPath, isHistoryLimit } from "../../domain/history";
 import { createDetailReader } from "./detail";
 import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
-import { profilePath, historyPath } from "../../domain/identity";
-import { createProfileReader } from "./profile";
+import { profilePath, historyPath, watchPath } from "../../domain/identity";
+import { createLiveProfiles } from "./events";
+import type { createProfileReader } from "./profile";
 
 export function localOnly(req: IncomingMessage) {
   const { headers, socket } = req;
@@ -15,6 +16,7 @@ export function localOnly(req: IncomingMessage) {
   return (
     req.method === "GET" &&
     (req.url === profilePath ||
+      req.url === watchPath ||
       req.url === historyPath ||
       req.url === detailPath ||
       req.url === lookupPath) &&
@@ -27,12 +29,14 @@ export function localOnly(req: IncomingMessage) {
 }
 
 export function localReads(
-  read = createProfileReader(),
+  read?: ReturnType<typeof createProfileReader>,
   history = createHistoryReader(),
   lookup = createLookupReader(),
   detail = createDetailReader(),
+  live = createLiveProfiles(),
 ) {
   return async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === watchPath) return live.watch(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (
       req.url === historyPath ||
@@ -78,7 +82,7 @@ export function localReads(
       res.end(JSON.stringify({ games: result.games, partial: result.partial }));
       return;
     }
-    const result = await read();
+    const result = await (read ?? live.read)();
     recordProfileState(res, result.state);
     res.end(JSON.stringify(result));
   };

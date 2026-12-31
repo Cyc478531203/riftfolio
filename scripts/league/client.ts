@@ -181,6 +181,7 @@ export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
 
 export type ClientRoute =
+  | `/lol-ranked/v1/ranked-stats/${string}`
   | typeof rankRoute
   | typeof phaseRoute
   | typeof historyRoute
@@ -199,6 +200,7 @@ export function readClient(
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
     path !== rankRoute &&
+    !/^\/lol-ranked\/v1\/ranked-stats\/[a-zA-Z0-9_-]{20,128}$/.test(path) &&
     path !== phaseRoute &&
     path !== historyRoute &&
     !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(
