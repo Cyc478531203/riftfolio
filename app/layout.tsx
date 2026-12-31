@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./analytics.css";
 import "./identity.css";
+import "./draft-stage.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
   title: "折跃 Riftfolio · 个人峡谷研究室",

@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Activity, ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
+import { currentRank } from "./rank";
 import {
+  rankRoute,
   phaseRoute,
   sessionReader,
   readClient,
@@ -87,7 +89,15 @@ export function createProfileReader(
 ) {
   let ca: string | undefined;
   let last:
-    | { id: string; port: number; sessionId: string; epoch: string }
+    | {
+        id: string;
+        port: number;
+        sessionId: string;
+        epoch: string;
+        ranked?: LocalPlayer["ranked"];
+        nextRank: number;
+        activity?: Activity;
+      }
     | undefined;
   let icon: { id: number; url: string } | undefined;
   async function load(): Promise<ClientStatus> {
@@ -104,7 +114,8 @@ export function createProfileReader(
         read(session, ca, "/lol-summoner/v1/current-summoner"),
         read(session, ca, phaseRoute).catch(() => null),
       ]);
-      const player = data && publicProfile(JSON.parse(data.toString("utf8")));
+      const info = data && JSON.parse(data.toString("utf8"));
+      const player = publicProfile(info);
       if (!player) return { state: "waiting" };
       const id = player.profileIconId;
       if (id !== null) {
@@ -133,13 +144,27 @@ export function createProfileReader(
           port: session.port,
           sessionId,
           epoch: randomUUID(),
+          nextRank: 0,
         };
       }
+      const activity = activityFromPhase(phase);
+      if (
+        Date.now() >= last.nextRank ||
+        (activity === "idle" &&
+          (last.activity === "playing" || last.activity === "settling"))
+      ) {
+        const raw = await read(session, ca, rankRoute).catch(() => null);
+        last.ranked = currentRank(raw, info.puuid);
+        last.nextRank =
+          Date.now() + (last.ranked === undefined ? 30000 : 300000);
+      }
+      last.activity = activity;
+      if (last.ranked !== undefined) player.ranked = last.ranked;
       return {
         state: "connected",
         player,
         epoch: last.epoch,
-        activity: activityFromPhase(phase),
+        activity,
       };
     } catch (error) {
       if (error instanceof GamePermissionError) return { state: "permissions" };

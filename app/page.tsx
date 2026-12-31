@@ -19,15 +19,19 @@ import { useLocalClient } from "./useLocalClient";
 import { regions, type Query, type Lookup } from "@/domain/lookup";
 import { ClientMatches, LockedMatches, MatchList } from "./ClientMatches";
 import { readRecords, writeRecord } from "./records";
+import { RankCrest } from "./RankCrest";
 import { Overview } from "./Overview";
 import { Archive, Research } from "./Research";
+import { Notebook } from "./Notebook";
 import { Draft } from "./Draft";
+import { usePatchRead } from "./usePatchRead";
 import { News } from "./News";
 
 const sections: Section[] = [
   "个人概览",
   "英雄研究",
   "对局档案",
+  "个人数据库",
   "BP 沙盘",
   "版本动态",
 ];
@@ -81,11 +85,22 @@ function Session({
   const [opponent, setOpponent] = useState("");
   const [popup, setPopup] = useState<"search" | "account" | null>(null);
   const [records, setRecords] = useState<Record<string, string>>({});
+  const [notebookVisited, setNotebookVisited] = useState(
+    section === "个人数据库",
+  );
+  const [recordsReady, setRecordsReady] = useState(false);
   const [toast, setToast] = useState("");
   const [online, setOnline] = useState(false);
   const [patches, setPatches] = useState<Patch[]>(snapshots);
   const [checking, setChecking] = useState(true);
   const [checked, setChecked] = useState(0);
+  const dots = usePatchRead(
+    owner,
+    recordsReady && checked > 0,
+    patches,
+    records,
+    section === "版本动态",
+  );
   const { current, previous } = useMemo(
     () => byLane(games, role, count),
     [games, role, count],
@@ -97,6 +112,8 @@ function Session({
     timer.current = setTimeout(() => setToast(""), 3400);
   }
   function navigate(page: Section) {
+    if (page === "个人数据库") setNotebookVisited(true);
+    dots.setFavoritesVersion("");
     setSection(page);
     setPopup(null);
     setSelected(null);
@@ -157,6 +174,7 @@ function Session({
         checked: number;
         offline: boolean;
       };
+      if (!result.patches?.length) throw Error();
       setPatches(result.patches);
       setChecked(result.checked);
       setOnline(!result.offline && !!result.checked);
@@ -168,7 +186,10 @@ function Session({
   }
   useEffect(() => {
     void readRecords(owner)
-      .then((data) => setRecords((old) => ({ ...data, ...old })))
+      .then((data) => {
+        setRecords((old) => ({ ...data, ...old }));
+        setRecordsReady(true);
+      })
       .catch(() => notify("暂时无法读取已保存的内容"));
     // Cancel the initial request if this identity unmounts before polling starts.
     const initial = setTimeout(refresh, 0);
@@ -237,7 +258,9 @@ function Session({
                 onClick={() => navigate(name)}
               >
                 {name}
-                {name === "版本动态" && <i />}
+                {name === "版本动态" && dots.unread && (
+                  <i role="img" aria-label="有版本更新" />
+                )}
               </button>
             ))}
           </nav>
@@ -266,7 +289,7 @@ function Session({
       </div>
       <main className="wrap">
         {overview && player ? (
-          <section className="banner">
+          <section className="banner profileBanner">
             <div className="identity">
               <div className="avatar">
                 <PlayerPortrait player={player} size={90} />
@@ -326,25 +349,28 @@ function Session({
                 </button>
               </div>
             )}
+            {!searched && <RankCrest player={player} />}
           </section>
         ) : (
-          <div className="sectionHeading">
-            <h1>{section}</h1>
-            {player && (
-              <button className="plain" onClick={() => setPopup("search")}>
-                <PlayerPortrait player={player} size={26} />
-                {player.name} ·{" "}
-                {searched
-                  ? "公开战绩"
-                  : retained
-                    ? "上次登录"
-                    : localProfile
-                      ? "本机"
-                      : "演示"}
-                <ChevronDown size={15} />
-              </button>
-            )}
-          </div>
+          section !== "BP 沙盘" && (
+            <div className="sectionHeading">
+              <h1>{section}</h1>
+              {player && section !== "个人数据库" && (
+                <button className="plain" onClick={() => setPopup("search")}>
+                  <PlayerPortrait player={player} size={26} />
+                  {player.name} ·{" "}
+                  {searched
+                    ? "公开战绩"
+                    : retained
+                      ? "上次登录"
+                      : localProfile
+                        ? "本机"
+                        : "演示"}
+                  <ChevronDown size={15} />
+                </button>
+              )}
+            </div>
+          )
         )}
         {(section === "英雄研究" || (history && demo)) && (
           <div className="filters">
@@ -405,11 +431,34 @@ function Session({
             opponent={opponent}
           />
         )}
+        {notebookVisited && (
+          <div hidden={section !== "个人数据库"}>
+            {account ? (
+              <Notebook
+                owner={account.id}
+                name={account.name}
+                games={session.snapshot?.games ?? []}
+              />
+            ) : (
+              <section className="panel notebookIntro">
+                <h2>你的符文、出装与对线笔记</h2>
+                <p>
+                  连接本机已登录的英雄联盟客户端后，才能查看和编辑该账号的笔记。搜索其他玩家不会打开对方的个人数据库。
+                </p>
+                <button className="primary" onClick={() => setPopup("account")}>
+                  {pair ? "连接本机助手" : "查看连接状态"}
+                </button>
+              </section>
+            )}
+          </div>
+        )}
         <div hidden={section !== "BP 沙盘"}>
           {section === "BP 沙盘" && <Draft key={owner} />}
         </div>
         {section === "版本动态" && (
           <News
+            favoriteUpdates={dots.favorites}
+            readingFavorites={dots.setFavoritesVersion}
             online={online}
             checked={checked}
             checking={checking}

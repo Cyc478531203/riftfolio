@@ -175,11 +175,13 @@ export function sessionReader() {
   };
 }
 
+export const rankRoute = "/lol-ranked/v1/current-ranked-stats";
 export const phaseRoute = "/lol-gameflow/v1/gameflow-phase";
 export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
 
 export type ClientRoute =
+  | typeof rankRoute
   | typeof phaseRoute
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
@@ -195,6 +197,7 @@ export function readClient(
   // Only these fixed GET routes can be called. Don't forward request headers or redirects.
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
+    path !== rankRoute &&
     path !== phaseRoute &&
     path !== historyRoute &&
     !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(

@@ -7,7 +7,12 @@ import {
   profilePath,
   splitIdentity,
 } from "../domain/identity";
-import { parseSession, phaseRoute, readClient } from "../scripts/league/client";
+import {
+  parseSession,
+  phaseRoute,
+  rankRoute,
+  readClient,
+} from "../scripts/league/client";
 import { createProfileReader, publicProfile } from "../scripts/league/profile";
 import { localOnly } from "../scripts/league/plugin";
 
@@ -115,7 +120,7 @@ test("profile updates on icon change, client switch, logout and disconnect", asy
     async (_session, _root, route) => {
       if (route === "/lol-summoner/v1/current-summoner")
         return data ? Buffer.from(JSON.stringify(data)) : null;
-      if (route === phaseRoute) return null;
+      if (route === phaseRoute || route === rankRoute) return null;
       icons.push(route);
       return route.endsWith("/7.jpg")
         ? null

@@ -1060,64 +1060,11 @@ textarea {
 .news .searchField {
   margin-left: auto;
 }
-.draft {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr) 210px;
-  gap: 24px;
-}
 .draftTools {
   margin: 0;
 }
-.slots {
-  --team: #6db3fa;
-}
 .red {
   --team: var(--coral);
-}
-.slots h3 {
-  color: var(--team);
-}
-.bans {
-  display: flex;
-  gap: 6px;
-  margin: 20px 0;
-}
-.bans > span {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  background: #10151d;
-  border-radius: 6px;
-  color: #768294;
-  font-size: 0.81rem;
-}
-.bans img {
-  filter: grayscale(75%);
-  opacity: 0.6;
-}
-.pick {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  background: var(--inset);
-  padding: 10px 13px;
-  min-height: 67px;
-  border-radius: 9px;
-  margin: 10px 0;
-  font-size: 0.9rem;
-}
-.pick > span:not(.portrait) {
-  width: 36px;
-  text-align: center;
-  color: #91a3bd;
-}
-.pick:has(> span:not(.portrait)) {
-  color: var(--quiet);
-}
-.next {
-  outline: 1px solid var(--team);
-  color: var(--team) !important;
 }
 .chooser {
   min-width: 0;
@@ -1139,7 +1086,7 @@ textarea {
   grid-template-columns: repeat(auto-fill, minmax(65px, 1fr));
   gap: 6px;
   align-content: start;
-  height: 310px;
+  height: clamp(172px, 27vh, 260px);
   overflow: auto;
 }
 .tiles button {
@@ -1291,10 +1238,6 @@ textarea {
   .gameMeta {
     display: none;
   }
-  .draft {
-    grid-template-columns: 188px minmax(0, 1fr) 188px;
-    gap: 13px;
-  }
 }
 @media (max-width: 940px) {
   .dashboard {
@@ -1345,37 +1288,6 @@ textarea {
   .research,
   .news {
     grid-template-columns: 1fr;
-  }
-  .draft {
-    grid-template-columns: 1fr 1fr;
-  }
-  .chooser {
-    grid-row: 2;
-    grid-column: 1/-1;
-  }
-  .pickList {
-    display: flex;
-    gap: 4px;
-  }
-  .pick {
-    margin: 0;
-    min-height: 48px;
-    flex: 1;
-    padding: 3px;
-    justify-content: center;
-    gap: 0;
-  }
-  .pick > div {
-    display: none;
-  }
-  .pick:has(> span:not(.portrait)) {
-    font-size: 0;
-  }
-  .pick > span:not(.portrait) {
-    font-size: 0.84rem;
-  }
-  .bans {
-    margin: 12px 0;
   }
   .news .stack .panel {
     display: flex;
@@ -1693,10 +1605,6 @@ textarea {
   .sectionHeading h1 {
     font-size: 1.35rem;
   }
-  .draft {
-    gap: 9px;
-    padding: 10px;
-  }
   .draftTools {
     gap: 6px;
   }
@@ -1707,32 +1615,6 @@ textarea {
   .draftTools button:last-child {
     margin-left: 0;
   }
-  .slots {
-    min-width: 0;
-  }
-  .slots h3 {
-    font-size: 0.8rem;
-  }
-  .bans {
-    gap: 3px;
-  }
-  .bans > span,
-  .bans .portrait {
-    max-width: 26px;
-    max-height: 26px;
-  }
-  .pick {
-    min-width: 0;
-    min-height: 34px;
-    overflow: hidden;
-  }
-  .pick > span:not(.portrait) {
-    max-width: 24px;
-  }
-  .pick .portrait {
-    width: 25px !important;
-    height: 25px !important;
-  }
   .chooser {
     padding: 10px;
   }
@@ -1742,7 +1624,7 @@ textarea {
   }
   .tiles {
     grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
-    height: 259px;
+    height: 176px;
   }
   .news .searchField {
     margin: 0;

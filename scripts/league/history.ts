@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Role } from "../../domain/champions";
 import type { RecentMatch } from "../../domain/history";
 import { publicProfile } from "./profile";
 import {
@@ -27,7 +28,17 @@ const match = z.object({
     .array(
       z.object({
         championId: count.positive(),
+        teamPosition: z.unknown(),
+        individualPosition: z.unknown(),
+        timeline: z.object({ lane: z.unknown(), role: z.unknown() }).catch({}),
         stats: z.object({
+          item0: z.unknown(),
+          item1: z.unknown(),
+          item2: z.unknown(),
+          item3: z.unknown(),
+          item4: z.unknown(),
+          item5: z.unknown(),
+          perk0: z.unknown(),
           win: z.boolean(),
           kills: count,
           deaths: count,
@@ -37,6 +48,50 @@ const match = z.object({
     )
     .length(1),
 });
+
+type Participant = z.infer<typeof match>["participants"][number];
+
+function laneOf(self: Participant): Role | undefined {
+  for (const position of [self.teamPosition, self.individualPosition]) {
+    switch (position) {
+      case "TOP":
+        return "上单";
+      case "JUNGLE":
+        return "打野";
+      case "MID":
+      case "MIDDLE":
+        return "中单";
+      case "BOTTOM":
+        return "下路";
+      case "UTILITY":
+      case "SUPPORT":
+        return "辅助";
+    }
+  }
+  const { lane, role } = self.timeline;
+  if (lane === "BOTTOM" || lane === "BOT") {
+    if (role === "DUO_SUPPORT") return "辅助";
+    if (role === "DUO_CARRY") return "下路";
+  }
+  if (lane === "TOP") return "上单";
+  if (lane === "JUNGLE") return "打野";
+  if (lane === "MIDDLE" || lane === "MID") return "中单";
+}
+
+function preferences(self: Participant, queue: number) {
+  if (![400, 420, 430, 440, 490].includes(queue)) return {};
+  const lane = laneOf(self);
+  if (!lane) return {};
+  const valid = (id: unknown): id is number =>
+    typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 100000;
+  const { item0, item1, item2, item3, item4, item5, perk0 } = self.stats;
+  const items = [item0, item1, item2, item3, item4, item5].filter(valid);
+  return {
+    lane,
+    ...(items.length ? { items } : {}),
+    ...(valid(perk0) ? { keystone: perk0 } : {}),
+  };
+}
 
 export function recentMatches(
   payload: unknown,
@@ -79,7 +134,11 @@ export function recentMatches(
       seconds: gameDuration,
       queue: queueId,
       champion: self.championId,
-      ...self.stats,
+      kills: self.stats.kills,
+      deaths: self.stats.deaths,
+      assists: self.stats.assists,
+      win: self.stats.win,
+      ...(!publicTarget && preferences(self, queueId)),
     });
   }
   if (rows.length > excluded && !result.length) return null;
