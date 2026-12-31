@@ -1,3 +1,4 @@
+import { matchIndex } from "./matchIndex";
 import WebSocket from "ws";
 import type { ServerResponse } from "node:http";
 import type { ClientSignal } from "../../domain/identity";
@@ -56,6 +57,9 @@ export function createLiveProfiles(
   let socket: WebSocket | undefined;
   let attached: Session | undefined;
   let verifiedUntil = 0;
+  let probing: ReturnType<typeof discover> | undefined;
+  let matches = matchIndex();
+  let epoch: string | undefined;
   let retryAt = 0;
   let refresh: ReturnType<typeof setTimeout> | undefined;
   let positions = positionBook();
@@ -69,6 +73,7 @@ export function createLiveProfiles(
   }
   function invalidate() {
     clearTimeout(refresh);
+    matches = matchIndex();
     positions = positionBook();
     reader = createReader(find, root, undefined, positions);
     send("reset");
@@ -79,15 +84,31 @@ export function createLiveProfiles(
     socket = undefined;
     attached = undefined;
     verifiedUntil = 0;
+    matches = matchIndex();
     old?.terminate();
   }
+  function probe() {
+    return (probing ??= connect().finally(() => {
+      probing = undefined;
+    }));
+  }
   async function find() {
+    // Renew before expiry while the existing authenticated socket is still
+    // valid. Concurrent profile and match reads share the same Windows probe.
     if (
       attached &&
       socket?.readyState === WebSocket.OPEN &&
       Date.now() < verifiedUntil
-    )
+    ) {
+      if (verifiedUntil - Date.now() <= 10000)
+        void probe().catch(() => {
+          verifiedUntil = 0;
+        });
       return attached;
+    }
+    return probe();
+  }
+  async function connect(): ReturnType<typeof discover> {
     const session = await discover();
     if (!session || session === "multiple") {
       if (socket) {
@@ -136,6 +157,7 @@ export function createLiveProfiles(
         if (socket !== client) return;
         socket = undefined;
         attached = undefined;
+        matches = matchIndex();
         retryAt = Date.now() + 3500;
         send("fallback");
         send("refresh");
@@ -170,17 +192,20 @@ export function createLiveProfiles(
   return {
     // Reuse only a currently authenticated local socket. withAccount still
     // verifies the current summoner via HTTPS before and after every request.
-    discover: async () =>
-      attached &&
-      socket?.readyState === WebSocket.OPEN &&
-      Date.now() < verifiedUntil
-        ? attached
-        : discover(),
+    discover: find,
+    get matches() {
+      return matches;
+    },
     assignedLane: (owner: string, game: number) => positions.lane(owner, game),
     read: async () => {
       const current = reader;
       const result = await current();
-      if (current === reader && result.state !== "connected") positions.clear();
+      if (current === reader) {
+        const next = result.state === "connected" ? result.epoch : undefined;
+        if (!next) positions.clear();
+        if (epoch !== next) matches = matchIndex();
+        epoch = next;
+      }
       return reader === current ? result : { state: "waiting" as const };
     },
     watch,

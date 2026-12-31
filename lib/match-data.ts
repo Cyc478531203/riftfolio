@@ -1,3 +1,4 @@
+import { loadout, questLane } from "./equipment";
 import { z } from "zod";
 import type { Role } from "../domain/champions";
 import type { ScoreRow, Scoreboard } from "../domain/history";
@@ -40,12 +41,14 @@ export function laneOf(
     p.selectedPosition,
     stats.assignedPosition,
     stats.selectedPosition,
-    p.teamPosition,
-    stats.teamPosition,
   ]) {
     const role = positionRole(value);
     if (role) return role;
   }
+  const task = questLane(stats.roleBoundItem ?? p.roleBoundItem);
+  if (task) return task;
+  const team = positionRole(p.teamPosition) ?? positionRole(stats.teamPosition);
+  if (team) return team;
   const { lane, role } = fields(p.timeline);
   // Never infer top (or any other lane) from a lack of Smite. Discard a
   // contradictory inferred jungle role only when both spell IDs are known.
@@ -203,6 +206,7 @@ export function scoreboard(raw: unknown): Scoreboard | undefined {
       side: p.teamId === 100 ? "blue" : "red",
       ...identity(person ?? {}),
       ...runeChoice(stats),
+      ...loadout(stats),
       lane: laneOf(p, Number(game.queueId)),
     });
   }

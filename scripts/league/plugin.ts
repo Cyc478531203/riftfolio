@@ -3,6 +3,7 @@ import { recordProfileState } from "../logs/local";
 import type { Plugin } from "vite";
 import { lookupPath } from "../../domain/lookup";
 import { detailPath, isHistoryLimit } from "../../domain/history";
+import { sessionReader } from "./client";
 import { createDetailReader } from "./detail";
 import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
@@ -33,13 +34,21 @@ export function localReads(
   history?: ReturnType<typeof createHistoryReader>,
   lookup?: ReturnType<typeof createLookupReader>,
   detail?: ReturnType<typeof createDetailReader>,
-  live = createLiveProfiles(),
+  live = createLiveProfiles(sessionReader(process.argv.includes("--open"))),
 ) {
   const games =
     history ??
-    createHistoryReader(live.discover, undefined, undefined, live.assignedLane);
-  const search = lookup ?? createLookupReader(live.discover);
-  const board = detail ?? createDetailReader(live.discover);
+    createHistoryReader(
+      live.discover,
+      undefined,
+      undefined,
+      live.assignedLane,
+      live,
+    );
+  const search =
+    lookup ?? createLookupReader(live.discover, undefined, undefined, live);
+  const board =
+    detail ?? createDetailReader(live.discover, undefined, undefined, live);
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === watchPath) return live.watch(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");

@@ -8,7 +8,9 @@ import {
 import { initialSession, matchSession } from "../domain/matchSession";
 import { currentRanks } from "../scripts/league/rank";
 import { isRemake, runeChoice, scoreboard } from "../lib/match-data";
-import { readPages } from "../scripts/league/history";
+import { matchIndex } from "../scripts/league/matchIndex";
+import { createLookupReader } from "../scripts/league/lookup";
+import { createHistoryReader, readPages } from "../scripts/league/history";
 import { createDetailReader } from "../scripts/league/detail";
 import { publicProfile } from "../scripts/league/profile";
 import { onlineLookup } from "../lib/player-search";
@@ -366,4 +368,72 @@ test("online lookup requests the chosen page and normalizes match-v5 runes and R
   assert.equal(row.scoreboard?.players[1].secondaryStyle, 8300);
   assert.equal(row.scoreboard?.players[1].name, "玩家1");
   assert.doesNotMatch(JSON.stringify(res), /puuid|fixture-authorized-account/);
+});
+test("a validated list skips the second page read while public permission is still checked on every open", async () => {
+  const discover = async () => ({ port: 31000, password: "fixture" });
+  const source = { matches: matchIndex() };
+  const root = async () => "test";
+  let pages = 0,
+    privateProfile = false,
+    details = 0;
+  const read: typeof readClient = async (_session, _ca, path) => {
+    if (path.endsWith("current-summoner")) return raw(self);
+    if (path.includes("alias/lookup"))
+      return raw({
+        gameName: "目标",
+        tagLine: "0123",
+        puuid: "x".repeat(30),
+        privacy: privateProfile ? "PRIVATE" : "PUBLIC",
+      });
+    if (path.includes("matches?")) {
+      pages++;
+      return page(0);
+    }
+    if (path.endsWith("games/9000")) {
+      details++;
+      return raw(full);
+    }
+    return null;
+  };
+  const load = createHistoryReader(discover, root, read, undefined, source);
+  const lookup = createLookupReader(discover, root, read, source);
+  const board = createDetailReader(discover, root, read, source);
+  const input = { started: game.started, champion: 1 };
+  assert.equal((await load(player.id)).status, 200);
+  assert.equal((await board(player.id, input)).status, 200);
+  assert.equal(pages, 1);
+  const query = { name: "目标", tag: "0123", region: "local" };
+  assert.equal((await lookup(player.id, query)).status, 200);
+  assert.equal((await board(player.id, { ...input, query })).status, 200);
+  assert.equal(pages, 2);
+  privateProfile = true;
+  assert.equal((await board(player.id, { ...input, query })).status, 403);
+  assert.equal(details, 2);
+  source.matches = matchIndex();
+  assert.equal((await board(player.id, input)).status, 200);
+  assert.equal(pages, 3);
+});
+test("switching to an already loaded window is local, an explicit refresh still requests fresh data", () => {
+  const session = matchSession(initialSession, {
+    type: "client",
+    client: { state: "connected", player, epoch: "test" },
+  });
+  const loaded = matchSession(session, {
+    type: "loaded",
+    revision: session.revision,
+    games: Array.from({ length: 50 }, (_, i) => ({
+      ...game,
+      started: game.started - i,
+    })),
+    now: 1,
+  });
+  const smaller = matchSession(loaded, { type: "limit", limit: 20 });
+  const larger = matchSession(smaller, { type: "limit", limit: 50 });
+  assert.equal(larger.status, "ready");
+  assert.equal(larger.revision, loaded.revision);
+  assert.equal(
+    matchSession(smaller, { type: "limit", limit: 100 }).status,
+    "loading",
+  );
+  assert.equal(matchSession(larger, { type: "refresh" }).status, "loading");
 });

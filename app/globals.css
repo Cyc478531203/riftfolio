@@ -733,7 +733,7 @@ header,
 }
 .gameRow {
   display: grid;
-  grid-template-columns: 70px 126px 116px 1fr 66px 16px;
+  grid-template-columns: 70px 126px 116px 1fr 16px;
   width: 100%;
   gap: 10px;
   align-items: center;
@@ -754,10 +754,6 @@ header,
 }
 .versus {
   gap: 7px;
-}
-.demoPosition {
-  color: var(--quiet);
-  font-size: 13px;
 }
 .gameRow > svg {
   color: var(--quiet);
@@ -1214,7 +1210,7 @@ textarea {
     padding: 9px;
   }
   .gameRow {
-    grid-template-columns: 60px 105px 100px 1fr 16px;
+    grid-template-columns: 60px 105px 1fr 16px;
   }
   .gameMeta {
     display: none;
@@ -1378,7 +1374,7 @@ textarea {
     display: none;
   }
   .gameRow {
-    grid-template-columns: 60px 100px 93px 1fr 14px;
+    grid-template-columns: 60px 100px 1fr 14px;
   }
 }
 @media (max-width: 600px) {
@@ -1531,9 +1527,6 @@ textarea {
     grid-template-columns: 48px 85px 1fr 16px;
     gap: 7px;
     padding: 10px 0;
-  }
-  .demoPosition {
-    display: none;
   }
   .gameRow > svg {
     grid-column: 4;

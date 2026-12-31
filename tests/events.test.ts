@@ -6,6 +6,7 @@ import type WebSocket from "ws";
 import { signalFor, createLiveProfiles } from "../scripts/league/events";
 import { bridge } from "../scripts/league/bridge";
 import { watchSignals } from "../app/clientEvents";
+import { sessionReader } from "../scripts/league/client";
 import { createProfileReader } from "../scripts/league/profile";
 import { configuredSources } from "../lib/player-search";
 import { pairPath, watchPath, profilePath } from "../domain/identity";
@@ -85,9 +86,11 @@ test("a login boundary invalidates a pending read, including a same-account logi
   await manager.discover();
   assert.equal(discoveries, 1);
   delayed = true;
+  const earlierIndex = manager.matches;
   const stale = manager.read();
   socket.emit("message", Buffer.from(event(current, "Delete")));
   assert.equal(lines.at(-1), "reset\n");
+  assert.notEqual(manager.matches, earlierIndex);
   block.resolve();
   assert.deepEqual(await stale, { state: "waiting" });
   const next = await manager.read();
@@ -173,4 +176,62 @@ test("online search availability reveals flags only", () => {
     }),
     { cn: true, riot: false },
   );
+});
+test("simultaneous local requests share discovery, including renewal before the 30-second deadline", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let probes = 0;
+  const block = Promise.withResolvers<void>();
+  const socket = Object.assign(new EventEmitter(), {
+    readyState: 1,
+    terminate() {},
+  });
+  const manager = createLiveProfiles(
+    async () => {
+      if (++probes === 2) await block.promise;
+      return { port: 31000, password: "test" };
+    },
+    async () => "test",
+    () => socket as unknown as WebSocket,
+  );
+  const response = Object.assign(new EventEmitter(), {
+    write() {},
+    setHeader() {},
+  });
+  manager.watch(response as unknown as ServerResponse);
+  t.after(() => response.emit("close"));
+  await Promise.all([manager.discover(), manager.discover()]);
+  assert.equal(probes, 1);
+  t.mock.timers.tick(22000);
+  await Promise.all([manager.discover(), manager.discover()]);
+  assert.equal(probes, 2);
+  t.mock.timers.tick(9000);
+  const expired = manager.discover();
+  block.resolve();
+  await expired;
+  assert.equal(probes, 2);
+});
+test("auto-open overlaps directory discovery only and discards stale or failed scans", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let scans = 0;
+  const scan = async (): Promise<string[] | "multiple"> => {
+    scans++;
+    return "multiple";
+  };
+  const cold = sessionReader(false, scan);
+  assert.equal(scans, 0);
+  assert.equal(await cold(), "multiple");
+  const warm = sessionReader(true, scan);
+  assert.equal(scans, 2);
+  assert.equal(await warm(), "multiple");
+  assert.equal(scans, 2);
+  const stale = sessionReader(true, scan);
+  t.mock.timers.tick(5001);
+  assert.equal(await stale(), "multiple");
+  assert.equal(scans, 4);
+  const failed = sessionReader(true, async () => {
+    if (++scans === 5) throw Error();
+    return [];
+  });
+  assert.equal(await failed(), null);
+  assert.equal(scans, 6);
 });

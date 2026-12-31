@@ -274,13 +274,12 @@ export function Recent({
         >
           <span className="result">
             {game.win ? "胜利" : "失败"}
-            <small>{game.minutes} 分钟</small>
             {game.party && <PartyBadge partner={game.party} />}
           </span>
           <span className="versus">
-            <Portrait id={game.champ} size={40} />
+            <Portrait id={game.champ} size={40} iconOnly />
             <small>vs</small>
-            <Portrait id={game.enemy} size={32} />
+            <Portrait id={game.enemy} size={32} iconOnly />
           </span>
           <span>
             {game.kills} / {game.deaths} / {game.assists}
@@ -295,7 +294,6 @@ export function Recent({
               <small>10 分经济差</small>
             </span>
           )}
-          <span className="demoPosition">{game.role}</span>
           <span className="gameMeta">
             {party && game.party}
             <small>{game.patch}</small>

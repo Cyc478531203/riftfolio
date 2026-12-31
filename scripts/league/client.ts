@@ -132,13 +132,20 @@ export async function sdkSession(connect = authenticate): Promise<Session> {
   }
 }
 
-export function sessionReader() {
+export function sessionReader(preload = false, scan = clientDirectories) {
+  // Overlap directory discovery with browser launch. Do not open lockfiles,
+  // connect to the client or load a profile until the first paired request.
+  const warmUntil = Date.now() + 5000;
+  let initial = preload ? scan().catch(() => undefined) : undefined;
   // Re-read lockfiles on every poll. Rediscover install paths periodically.
   let dirs: string[] = [];
   let expires = 0;
   return async () => {
     if (Date.now() >= expires) {
-      const found = await clientDirectories();
+      const pending = initial;
+      initial = undefined;
+      const found =
+        (Date.now() < warmUntil ? await pending : undefined) ?? (await scan());
       if (found === "multiple") return found;
       dirs = found;
       expires = Date.now() + (dirs.length ? 30000 : 5000);

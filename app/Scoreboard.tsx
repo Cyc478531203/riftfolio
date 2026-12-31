@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, RefreshCw, X } from "lucide-react";
-import { hero } from "@/domain/champions";
+import { teamOrder } from "@/domain/history";
+import { Equipment } from "./Equipment";
 import { championByNumber } from "@/domain/preferences";
 import type { Query } from "@/domain/lookup";
 import type { RecentMatch, Scoreboard, ScoreRow } from "@/domain/history";
@@ -109,9 +110,7 @@ export function MatchBoard({
     >
       <div className="scoreBody">
         <header>
-          <h2>
-            对局详情 <small>双方战绩与符文</small>
-          </h2>
+          <h2>对局详情</h2>
           <button className="icon" aria-label="关闭对局详情" onClick={close}>
             <X size={20} />
           </button>
@@ -139,11 +138,13 @@ export function MatchBoard({
         )}
         {data ? (
           <>
-            <p className="scoreHint">
-              点击玩家名查看公开主页，点按符文查看名称。
-            </p>
             {(["blue", "red"] as const).map((side) => {
-              const rows = data.players.filter((row) => row.side === side);
+              const rows = teamOrder(
+                data.players,
+                side,
+                subject,
+                query ? undefined : game.lane,
+              );
               const kills = rows.reduce((sum, p) => sum + p.kills, 0);
               return (
                 <section key={side} className="teamScores" data-team={side}>
@@ -157,8 +158,6 @@ export function MatchBoard({
                   {rows.map((p, i) => {
                     const champ = championByNumber[p.champion];
                     const highlighted = p === subject;
-                    const lane =
-                      highlighted && !query ? (game.lane ?? p.lane) : p.lane;
                     return (
                       <div
                         key={i}
@@ -167,9 +166,7 @@ export function MatchBoard({
                         }
                       >
                         <div className="rowIdentity">
-                          {hero[champ] && (
-                            <Portrait id={champ} size={38} square />
-                          )}
+                          <Portrait id={champ} size={38} square iconOnly />
                           <div>
                             {p.name && p.tag ? (
                               <button
@@ -186,13 +183,10 @@ export function MatchBoard({
                             ) : (
                               <span>未提供玩家 ID</span>
                             )}
-                            <small>
-                              {hero[champ]?.name ?? "英雄 #" + p.champion}
-                              {lane ? " · " + lane : ""}
-                            </small>
                           </div>
                         </div>
                         {scores(p)}
+                        <Equipment items={p.items} trinket={p.trinket} />
                         <RunePair
                           keystone={p.keystone}
                           secondaryStyle={p.secondaryStyle}

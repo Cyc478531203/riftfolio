@@ -430,7 +430,11 @@ function Session({
             loadDetail={loadDetail}
             visit={visit}
             limit={searched.limit ?? 20}
-            changeLimit={refreshResult}
+            changeLimit={(limit) => {
+              if (searched.data.games.length >= limit)
+                setSearch({ ...searched, limit });
+              else void refreshResult(limit);
+            }}
             result={searched.data.games}
             loading={updating}
             refresh={refreshResult}

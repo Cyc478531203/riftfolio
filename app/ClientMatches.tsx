@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  ChevronRight,
   BookOpen,
   Search,
   Monitor,
@@ -217,7 +216,6 @@ function Summary({ games }: { games: RecentMatch[] }) {
       <div title="总击杀 ÷ 总死亡，不计重开">
         <small>KD</small>
         <strong>{stats.kd}</strong>
-        <span>击杀 / 死亡</span>
       </div>
       <div>
         <small>主玩位置</small>
@@ -229,7 +227,7 @@ function Summary({ games }: { games: RecentMatch[] }) {
             </span>
           ))
         ) : (
-          <span>暂无分路数据</span>
+          <span>—</span>
         )}
       </div>
     </div>
@@ -241,41 +239,20 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
   const label = g.remake ? "重开" : g.win ? "胜利" : "失败";
   const name = hero[id]?.name || "英雄 #" + g.champion;
   const mode = queues[g.queue] || "队列 " + g.queue;
-  const role =
-    g.lane ?? ([400, 420, 430, 440, 490].includes(g.queue) ? "分路未知" : "");
   return (
     <button
       type="button"
       className={"localGame " + (g.remake ? "remake" : g.win ? "win" : "loss")}
       onClick={open}
       aria-haspopup="dialog"
-      aria-label={`${label} ${name} ${mode} ${role} ${g.kills} / ${g.deaths} / ${g.assists} 查看详情`}
+      aria-label={`${label} ${name} ${mode} ${g.kills} / ${g.deaths} / ${g.assists} 查看详情`}
     >
       <span className="result">{label}</span>
-      <span className="rowIdentity">
-        {hero[id] && <Portrait id={id} size={44} square />}
-        <span>
-          <b>{name}</b>
-          <small>
-            <span className="compactMode">
-              {mode}
-              {role && " · "}
-            </span>
-            {role}
-          </small>
-        </span>
-      </span>
+      <Portrait id={id} size={44} square iconOnly />
       <span className="rowMode">{mode}</span>
-      <span className="rowPerformance">
-        <strong className="lineScore">
-          {g.kills} / <em>{g.deaths}</em> / {g.assists}
-        </strong>
-        <small>击杀 / 死亡 / 助攻</small>
-      </span>
-      <span className="rowExpand">
-        <span>详情</span>
-        <ChevronRight size={17} />
-      </span>
+      <strong className="lineScore">
+        {g.kills} / <em>{g.deaths}</em> / {g.assists}
+      </strong>
     </button>
   );
 }
@@ -370,7 +347,7 @@ export function MatchList({
                     : "近 " + count + " 场") +
                   (queue ? " · " + queueName + " " + games.length + " 场" : "")}
             </span>
-            <span>重开不计入统计 · 未知位置不计入分路</span>
+            <span>重开不计入统计</span>
           </div>
           {!games.length && !loading && (
             <p className="empty">

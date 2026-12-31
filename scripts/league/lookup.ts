@@ -1,3 +1,4 @@
+import type { MatchIndex, MatchSource } from "./matchIndex";
 import {
   parseQuery,
   sameID,
@@ -53,6 +54,8 @@ async function publicGames(
   read: LocalRead,
   query: Query,
   limit: HistoryLimit,
+  owner: string,
+  index?: MatchIndex,
 ): Promise<SearchResponse> {
   const result = await resolvePublic(read, query);
   if (result.status !== 200) return result;
@@ -60,7 +63,7 @@ async function publicGames(
   // Fetch only after an exact ID match and confirmed public profile.
   // A missing icon or unavailable ranked queue must not hide match history.
   const [page, icon, ranked] = await Promise.all([
-    readPages(read, limit, id),
+    readPages(read, limit, id, undefined, index?.(owner, id)),
     player.profileIconId !== null
       ? read(
           `/lol-game-data/assets/v1/profile-icons/${player.profileIconId}.jpg`,
@@ -82,6 +85,7 @@ export function createLookupReader(
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
+  source?: MatchSource,
 ) {
   return async (
     expected: string,
@@ -91,7 +95,7 @@ export function createLookupReader(
     const query = parseQuery(input);
     if (query?.region !== "local") return { status: 400 };
     return withAccount(
-      (get) => publicGames(get, query, limit),
+      (get) => publicGames(get, query, limit, expected, source?.matches),
       discover,
       root,
       read,

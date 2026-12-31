@@ -135,13 +135,21 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
     );
     return { ...state, snapshot: { ...state.snapshot, games } };
   }
-  if (event.type === "limit")
+  if (event.type === "limit") {
+    if (
+      state.status === "ready" &&
+      !state.postGame &&
+      state.snapshot &&
+      state.snapshot.games.length >= event.limit
+    )
+      return { ...state, limit: event.limit };
     return {
       ...state,
       limit: event.limit,
       revision: state.revision + 1,
       status: "loading",
     };
+  }
   if (event.type === "refresh")
     return state.status === "loading"
       ? state

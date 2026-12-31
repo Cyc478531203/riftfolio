@@ -218,13 +218,14 @@ export function useLocalClient() {
   const id = client.state === "connected" ? client.player.id : null;
   const epoch = client.state === "connected" ? client.epoch : null;
   const delay = nextHistoryDelay(session);
+  const loading = session.status === "loading";
   useEffect(() => {
     if (delay === null) return;
     const timer = setTimeout(() => dispatch({ type: "refresh" }), delay);
     return () => clearTimeout(timer);
   }, [delay, revision]);
   useEffect(() => {
-    if (!id) return;
+    if (!id || !loading) return;
     const request = new AbortController();
     async function load(account: string) {
       try {
@@ -255,7 +256,7 @@ export function useLocalClient() {
     }
     void load(id);
     return () => request.abort();
-  }, [id, revision, retry, link, limit]);
+  }, [id, revision, retry, link, limit, loading]);
   const canPair =
     client.state === "browser" &&
     __RIFT_STANDALONE__ &&

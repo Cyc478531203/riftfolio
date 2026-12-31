@@ -1,3 +1,4 @@
+import type { MatchSource } from "./matchIndex";
 import { z } from "zod";
 import { scoreboard } from "../../lib/match-data";
 import type { Scoreboard } from "../../domain/history";
@@ -22,6 +23,7 @@ export function createDetailReader(
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
+  source?: MatchSource,
 ) {
   return async (expected: string, input: unknown) => {
     const valid = request.safeParse(input);
@@ -38,18 +40,29 @@ export function createDetailReader(
           target = profile.id;
         }
         // Match IDs must come from this account's history or a reverified public profile.
-        const history = await readPage(get, page, target);
-        const entry = history?.rows.find(
-          ({ game }) => game.started === started && game.champion === champion,
-        );
-        if (!entry?.id) return { status: 404 };
+        const index = source?.matches(expected, target);
+        let entry: { id: number; queue: number } | undefined = index?.find({
+          started,
+          champion,
+          page,
+        });
+        if (!entry) {
+          const history = await readPage(get, page, target);
+          const found = history?.rows.find(
+            ({ game }) =>
+              game.started === started && game.champion === champion,
+          );
+          if (!found?.id) return { status: 404 };
+          index?.remember(found);
+          entry = { id: found.id, queue: found.game.queue };
+        }
         const raw = await get(`/lol-match-history/v1/games/${entry.id}`);
         if (!raw) return { status: 404 };
         const data = JSON.parse(raw.toString("utf8"));
         if (
           Number(data?.gameId) !== entry.id ||
           data?.gameCreation !== started ||
-          data?.queueId !== entry.game.queue
+          data?.queueId !== entry.queue
         )
           return { status: 502 };
         const result = scoreboard(data);

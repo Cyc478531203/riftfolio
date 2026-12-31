@@ -1,3 +1,5 @@
+import type { MatchSource, MatchIndex } from "./matchIndex";
+import { inventory } from "../../lib/equipment";
 import { z } from "zod";
 import { laneOf, isRemake, runeChoice } from "../../lib/match-data";
 import type { RecentMatch, HistoryLimit } from "../../domain/history";
@@ -42,6 +44,7 @@ const match = z.object({
           selectedPosition: z.unknown(),
           teamPosition: z.unknown(),
           individualPosition: z.unknown(),
+          roleBoundItem: z.unknown(),
           item0: z.unknown(),
           item1: z.unknown(),
           item2: z.unknown(),
@@ -66,10 +69,7 @@ const match = z.object({
 type Participant = z.infer<typeof match>["participants"][number];
 
 function equipment(self: Participant) {
-  const valid = (id: unknown): id is number =>
-    typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 100000;
-  const { item0, item1, item2, item3, item4, item5 } = self.stats;
-  const items = [item0, item1, item2, item3, item4, item5].filter(valid);
+  const items = inventory(self.stats).filter(Boolean);
   return items.length ? { items } : {};
 }
 
@@ -176,6 +176,7 @@ export async function readPages(
   limit: HistoryLimit,
   publicTarget?: string,
   assigned?: PositionLookup,
+  index?: ReturnType<MatchIndex>,
 ) {
   const games = new Map<number, RecentMatch>();
   for (let offset = 0; offset < limit; offset += 20) {
@@ -185,8 +186,12 @@ export async function readPages(
     if (!page)
       return offset ? { games: [...games.values()], partial: true } : null;
     const before = games.size;
-    for (const { game } of page.rows)
-      if (!games.has(game.started)) games.set(game.started, game);
+    for (const entry of page.rows) {
+      const { game } = entry;
+      if (games.has(game.started)) continue;
+      games.set(game.started, game);
+      index?.remember(entry);
+    }
     if (!page.more || games.size >= limit) break;
     if (page.rows.length && before === games.size)
       return { games: [...games.values()], partial: true };
@@ -245,12 +250,17 @@ export function createHistoryReader(
   root = riotRoot,
   read = readClient,
   assigned?: AssignedLane,
+  source?: MatchSource,
 ) {
   return (expected: string, limit: HistoryLimit = 20) =>
     withAccount<HistoryResult>(
       async (get) => {
-        const result = await readPages(get, limit, undefined, (game) =>
-          assigned?.(expected, game),
+        const result = await readPages(
+          get,
+          limit,
+          undefined,
+          (game) => assigned?.(expected, game),
+          source?.matches(expected),
         );
         return result ? { status: 200, ...result } : { status: 503 };
       },

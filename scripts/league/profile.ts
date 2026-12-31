@@ -121,18 +121,16 @@ export function createProfileReader(
       const player = publicProfile(info);
       if (!player) return { state: "waiting" };
       const id = player.profileIconId;
-      if (id !== null) {
-        if (icon?.id !== id) {
-          const image = await read(
-            session,
-            ca,
-            `/lol-game-data/assets/v1/profile-icons/${id}.jpg`,
-          ).catch(() => null);
-          const url = imageUrl(image);
-          icon = url ? { id, url } : undefined;
-        }
-        player.avatar = icon?.url ?? null;
-      }
+      // Icon and ranked data are independent. Start the icon request now
+      // so an optional asset never adds a second sequential round-trip.
+      const avatar =
+        id !== null && icon?.id !== id
+          ? read(
+              session,
+              ca,
+              `/lol-game-data/assets/v1/profile-icons/${id}.jpg`,
+            ).catch(() => null)
+          : undefined;
       const sessionId = createHash("sha256")
         .update(session.password)
         .digest("hex");
@@ -167,6 +165,13 @@ export function createProfileReader(
         last.ranks = currentRanks(raw, info.puuid);
         last.nextRank =
           Date.now() + (last.ranks === undefined ? 30000 : 300000);
+      }
+      if (id !== null) {
+        if (avatar) {
+          const url = imageUrl(await avatar);
+          icon = url ? { id, url } : undefined;
+        }
+        player.avatar = icon?.url ?? null;
       }
       last.activity = activity;
       if (last.ranks) {

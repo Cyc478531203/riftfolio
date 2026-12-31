@@ -1,4 +1,4 @@
-import type { Role } from "./champions";
+import { roles, type Role } from "./champions";
 import type { RuneChoice } from "./runes";
 
 export const historyLimits = [20, 50, 100] as const;
@@ -16,8 +16,31 @@ export type ScoreRow = RuneChoice & {
   win: boolean;
   name?: string;
   tag?: string;
+  items?: number[];
+  trinket?: number;
   lane?: Role;
 };
+
+// Keep confirmed slots fixed. Unresolved players fill vacant slots in
+// source order without turning guesses into recorded position statistics.
+export function teamOrder(
+  players: ScoreRow[],
+  side: ScoreRow["side"],
+  subject?: ScoreRow,
+  assigned?: Role,
+) {
+  const team = players.filter((p) => p.side === side);
+  if (team.length !== roles.length) return team;
+  const slots = roles.map((lane) => {
+    if (subject?.side === side && assigned === lane) return subject;
+    const matches = team.filter(
+      (p) => (p === subject && assigned ? assigned : p.lane) === lane,
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  });
+  const remaining = team.filter((p) => !slots.includes(p));
+  return slots.map((p) => p ?? remaining.shift()!);
+}
 
 export type Scoreboard = { players: ScoreRow[]; remake: boolean };
 export const detailPath = "/__riftfolio/league/detail";
