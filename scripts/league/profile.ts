@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Activity, ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
-import { currentRank } from "./rank";
+import type { positionBook } from "./positions";
+import { currentRanks, preferredRank } from "./rank";
 import {
   rankRoute,
   phaseRoute,
+  selectionRoute,
   sessionReader,
   readClient,
   riotRoot,
@@ -86,6 +88,7 @@ export function createProfileReader(
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
+  positions?: ReturnType<typeof positionBook>,
 ) {
   let ca: string | undefined;
   let last:
@@ -94,7 +97,7 @@ export function createProfileReader(
         port: number;
         sessionId: string;
         epoch: string;
-        ranked?: LocalPlayer["ranked"];
+        ranks?: LocalPlayer["ranks"];
         nextRank: number;
         activity?: Activity;
       }
@@ -118,18 +121,16 @@ export function createProfileReader(
       const player = publicProfile(info);
       if (!player) return { state: "waiting" };
       const id = player.profileIconId;
-      if (id !== null) {
-        if (icon?.id !== id) {
-          const image = await read(
-            session,
-            ca,
-            `/lol-game-data/assets/v1/profile-icons/${id}.jpg`,
-          ).catch(() => null);
-          const url = imageUrl(image);
-          icon = url ? { id, url } : undefined;
-        }
-        player.avatar = icon?.url ?? null;
-      }
+      // Icon and ranked data are independent. Start the icon request now
+      // so an optional asset never adds a second sequential round-trip.
+      const avatar =
+        id !== null && icon?.id !== id
+          ? read(
+              session,
+              ca,
+              `/lol-game-data/assets/v1/profile-icons/${id}.jpg`,
+            ).catch(() => null)
+          : undefined;
       const sessionId = createHash("sha256")
         .update(session.password)
         .digest("hex");
@@ -148,22 +149,40 @@ export function createProfileReader(
         };
       }
       const activity = activityFromPhase(phase);
+      if (positions) {
+        positions.begin(player.id, last.epoch);
+        if (phase?.toString("utf8").trim() === '"ChampSelect"') {
+          const raw = await read(session, ca, selectionRoute).catch(() => null);
+          positions.record(player.id, last.epoch, raw);
+        }
+      }
       if (
         Date.now() >= last.nextRank ||
         (activity === "idle" &&
           (last.activity === "playing" || last.activity === "settling"))
       ) {
         const raw = await read(session, ca, rankRoute).catch(() => null);
-        last.ranked = currentRank(raw, info.puuid);
+        last.ranks = currentRanks(raw, info.puuid);
         last.nextRank =
-          Date.now() + (last.ranked === undefined ? 30000 : 300000);
+          Date.now() + (last.ranks === undefined ? 30000 : 300000);
+      }
+      if (id !== null) {
+        if (avatar) {
+          const url = imageUrl(await avatar);
+          icon = url ? { id, url } : undefined;
+        }
+        player.avatar = icon?.url ?? null;
       }
       last.activity = activity;
-      if (last.ranked !== undefined) player.ranked = last.ranked;
+      if (last.ranks) {
+        player.ranks = last.ranks;
+        player.ranked = preferredRank(last.ranks);
+      }
       return {
         state: "connected",
         player,
         epoch: last.epoch,
+        historyVersion: 2,
         activity,
       };
     } catch (error) {

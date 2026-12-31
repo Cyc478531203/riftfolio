@@ -17,46 +17,36 @@ export function Portrait({
   id,
   size = 44,
   square = false,
+  iconOnly = false,
 }: {
   id: string;
   size?: number;
   square?: boolean;
+  iconOnly?: boolean;
 }) {
   const [error, setError] = useState("");
   return (
     <span
       className={"portrait" + (square ? " square" : "")}
       style={{ width: size, height: size }}
-      title={hero[id]?.name}
+      title={iconOnly ? undefined : hero[id]?.name}
     >
-      {error === id ? (
-        hero[id]?.name.slice(0, 2)
+      {!hero[id] || error === id ? (
+        iconOnly ? (
+          <Shield size={size / 2} aria-label={hero[id]?.name ?? "英雄"} />
+        ) : (
+          hero[id]?.name.slice(0, 2)
+        )
       ) : (
         <img
           src={
             "https://game.gtimg.cn/images/lol/act/img/champion/" + id + ".png"
           }
-          alt={hero[id]?.name}
+          alt={iconOnly ? "" : hero[id]?.name}
           onError={() => setError(id)}
         />
       )}
     </span>
-  );
-}
-export function Inventory({ game }: { game: Game }) {
-  return (
-    <div className="gear">
-      {game.gear.map((id) => (
-        <span key={id} title={items[id]}>
-          <img
-            alt={items[id]}
-            src={"https://game.gtimg.cn/images/lol/act/img/item/" + id + ".png"}
-            onError={(e) => (e.currentTarget.hidden = true)}
-          />
-          <small>{items[id]?.[0]}</small>
-        </span>
-      ))}
-    </div>
   );
 }
 export function Rune({ name }: { name: string }) {
@@ -400,13 +390,12 @@ export function MatchDetail({
   return (
     <Modal title="对局详情" close={close}>
       <div className="matchTitle">
-        <Portrait id={g.champ} size={58} />
+        <Portrait id={g.champ} size={48} iconOnly />
+        <span>vs</span>
+        <Portrait id={g.enemy} size={42} iconOnly />
         <div>
-          <h3>
-            {hero[g.champ].name} 对阵 {hero[g.enemy].name}
-          </h3>
           <p>
-            {g.patch} · {g.role} · {g.minutes} 分钟
+            {g.patch}
             {g.party && (
               <>
                 {" "}
@@ -421,7 +410,7 @@ export function MatchDetail({
       </div>
       <div className="detailStats">
         {[
-          ["击杀 / 死亡 / 助攻", [g.kills, g.deaths, g.assists].join(" / ")],
+          ["K / D / A", [g.kills, g.deaths, g.assists].join(" / ")],
           ["10 分钟经济差", format(g.gold10)],
           ["10 分钟补刀差", format(g.cs10)],
           ["对英雄伤害", g.dmg.toLocaleString()],

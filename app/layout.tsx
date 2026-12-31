@@ -4,6 +4,7 @@ import "./analytics.css";
 import "./identity.css";
 import "./draft-stage.css";
 import "./workspace.css";
+import "./matches.css";
 
 export const metadata: Metadata = {
   title: "折跃 Riftfolio · 个人峡谷研究室",

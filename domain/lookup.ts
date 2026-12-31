@@ -22,6 +22,7 @@ export type Lookup = {
   player: LocalPlayer;
   games: RecentMatch[];
   partial?: boolean;
+  more?: boolean;
 };
 export type SearchResponse =
   | { status: 200; data: Lookup }

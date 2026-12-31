@@ -1,0 +1,546 @@
+.clientMatches > header,
+.historyControls,
+.historyLimit,
+.historyOverview,
+.historyOverview > div,
+.historyLegend,
+.rowIdentity,
+.rowIdentity button,
+.scoreError {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.clientMatches > header,
+.historyLegend {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.clientMatches > header {
+  margin-bottom: 10px;
+}
+.historyControls {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.historyLimit {
+  gap: 2px;
+  background: var(--inset);
+  border-radius: 9px;
+  padding: 4px;
+}
+.historyLimit button {
+  color: #b4bed0;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 7px 14px;
+}
+.historyLimit button[aria-pressed="true"] {
+  background: #22463f;
+  color: #81f4d0;
+  font-weight: 650;
+}
+.historyLimit button:enabled:hover {
+  background: #243446;
+}
+.historyOverview {
+  background: linear-gradient(108deg, #1c303b, #151e2b 65%, #1d2536);
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  padding: 19px 12px;
+  border-radius: 12px;
+  margin: 16px 0 12px;
+}
+.historyOverview > div {
+  padding: 2px 20px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.historyOverview > div + div {
+  border-left: 1px solid #9dbee82b;
+}
+.historyOverview small {
+  width: 100%;
+  font-size: 13px;
+  color: #bac9dc;
+}
+.historyOverview strong {
+  font-size: 1.65rem;
+  letter-spacing: -0.04em;
+}
+.historyOverview > div:first-child strong {
+  color: var(--mint);
+}
+.historyOverview span {
+  font-size: 0.84rem;
+  color: #b8c6d9;
+}
+.historyOverview .topLane {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-right: 8px;
+}
+.historyOverview .topLane b {
+  font-size: 1.1rem;
+  color: var(--fg);
+}
+.historyLegend {
+  margin: 14px 0;
+  font-size: 0.8rem;
+  color: var(--quiet);
+}
+.historyRows {
+  display: grid;
+  gap: 8px;
+}
+.localGame {
+  --ink: #67efc3;
+  --bg-row: #10392f;
+  --stripe: #57edbf0b;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  text-align: left;
+  position: relative;
+  grid-template-columns: 66px 48px minmax(0, 1fr) minmax(120px, 31%);
+  gap: 16px;
+  cursor: pointer;
+  padding: 9px 20px;
+  min-height: 66px;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 5%,
+      var(--stripe) 5% 6%,
+      transparent 6% 8%,
+      var(--stripe) 8% 13%,
+      transparent 13%
+    ),
+    linear-gradient(102deg, var(--bg-row), #161f2c 80%);
+  border: 1px solid transparent;
+  border-left: 4px solid var(--ink);
+  border-radius: 10px;
+}
+.localGame.loss {
+  --ink: #ff99a8;
+  --bg-row: #422331;
+  --stripe: #ff97a309;
+}
+.localGame.remake {
+  --ink: #ffd384;
+  --bg-row: #443321;
+  --stripe: #ffde840c;
+}
+.localGame:hover,
+.localGame:focus-visible {
+  border-color: var(--ink);
+}
+.localGame .result {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  grid-row: auto;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.rowIdentity {
+  min-width: 0;
+}
+.rowIdentity > :last-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.rowIdentity b {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.lineScore {
+  white-space: nowrap;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  font-weight: 660;
+}
+.lineScore em {
+  font-style: normal;
+  color: #ff95a3;
+}
+.localGame .lineScore {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.rowMode {
+  color: #c2d1e3;
+  font-size: 14px;
+}
+.scoreDialog {
+  width: min(870px, 96vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+}
+.scoreBody {
+  padding: 0 22px 24px;
+}
+.scoreBody > header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 3;
+  padding: 18px 0 12px;
+}
+.scoreBody p {
+  color: #adbcd1;
+  font-size: 13px;
+}
+.scorePending,
+.scoreAlert {
+  position: sticky;
+  z-index: 2;
+  top: 58px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #502633;
+}
+.scorePending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  background: #153732;
+  color: var(--mint);
+}
+.scorePending span {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.scorePending button {
+  font-size: 13px;
+  text-decoration: underline;
+}
+.teamScores {
+  margin-top: 8px;
+  --team: #7dc4ff;
+  --teamBg: #203451;
+}
+.teamScores[data-team="red"] {
+  --team: #ff96a9;
+  --teamBg: #432333;
+}
+.teamScores > header {
+  background: linear-gradient(102deg, var(--teamBg), #1c2531);
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--team);
+  font-size: 13px;
+}
+.scoreRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(106px, 0.58fr) 346px;
+  padding: 6px 10px;
+  gap: 12px;
+  border-bottom: 1px solid #ffffff0d;
+}
+.scoreGear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scoreItems {
+  margin-left: auto;
+  width: 272px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-start;
+}
+.scoreItems span {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  position: relative;
+  width: 30px;
+  aspect-ratio: 1;
+  color: var(--quiet);
+  background: #0c1320;
+  box-shadow: inset 0 0 0 1px #a3c7eb19;
+}
+.scoreItems span:last-child {
+  margin-left: auto;
+  border-radius: 50%;
+}
+.scoreItems img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: inherit;
+}
+.scoreItems span[aria-label]:is(:hover, :focus) {
+  z-index: 2;
+}
+.scoreRow.focusPlayer {
+  background: color-mix(in srgb, var(--teamBg) 46%, transparent);
+  box-shadow: inset 3px 0 var(--team);
+}
+.scoreRow .lineScore {
+  font-size: 15px;
+}
+.scoreRow .rowIdentity button {
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  gap: 3px;
+  color: #d9eaff;
+}
+.rowIdentity button:enabled:hover {
+  color: var(--mint);
+  text-decoration: underline;
+}
+.rowIdentity button span {
+  font-size: 12px;
+  color: #a5b3c8;
+}
+.rowIdentity button svg {
+  color: var(--team);
+}
+.runePair {
+  --main-size: 36px;
+  --sub-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  position: relative;
+  z-index: 1;
+  gap: 4px;
+  border-radius: 20px;
+  color: var(--quiet);
+}
+.runePair span {
+  display: grid;
+  place-items: center;
+  width: var(--main-size);
+  aspect-ratio: 1;
+  background: #0b111d;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #98abcb29;
+}
+.runePair span + span {
+  width: var(--sub-size);
+}
+.runePair img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.runePair span + span img {
+  width: 80%;
+  height: 80%;
+}
+.runePair:focus::before,
+.runePair:hover::before,
+.scoreItems span[aria-label]:is(:hover, :focus)::before {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 5px);
+  right: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 6px 10px;
+  background: #090f1c;
+  border-radius: 6px;
+  color: #f2f5fc;
+  box-shadow: 0 0 0 1px #475a74;
+  pointer-events: none;
+}
+.scoreItems span:nth-child(-n + 4)::before {
+  left: 0;
+  right: auto;
+}
+.runePair:is(:hover, :focus) {
+  z-index: 2;
+}
+@media (max-width: 940px) {
+  .historyOverview > div {
+    padding-inline: 12px;
+  }
+  .localGame {
+    grid-template-columns: 62px 48px minmax(0, 1fr) minmax(120px, 30%);
+    gap: 12px;
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 760px) {
+  .clientMatches > header {
+    align-items: flex-start;
+  }
+  .historyControls {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .historyOverview {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 0;
+    padding: 13px 4px;
+  }
+  .historyOverview > div {
+    gap: 2px 8px;
+  }
+  .historyOverview strong {
+    font-size: 1.35rem;
+  }
+  .historyOverview span {
+    font-size: 12px;
+  }
+  .historyOverview > div:last-child {
+    grid-column: 1/-1;
+    border-left: none;
+    border-top: 1px solid #ffffff14;
+    padding-top: 10px;
+  }
+  .historyOverview > div:last-child small {
+    width: auto;
+  }
+  .historyOverview .topLane {
+    gap: 5px;
+    margin: 0;
+  }
+  .historyOverview .topLane b {
+    font-size: 14px;
+  }
+  .localGame {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .localGame .result {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  .rowMode {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .localGame .portrait {
+    max-width: 42px;
+    max-height: 42px;
+  }
+  .rowIdentity {
+    gap: 7px;
+  }
+  .rowIdentity .portrait {
+    max-width: 36px;
+    max-height: 36px;
+  }
+  .rowIdentity b,
+  .lineScore {
+    font-size: 14px;
+  }
+  .scoreBody {
+    padding: 0 12px 12px;
+  }
+  .scoreRow {
+    padding: 7px;
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) minmax(85px, 24%);
+  }
+  .scoreGear {
+    grid-column: 1/-1;
+    gap: 8px;
+  }
+  .scoreGear .runePair:is(:hover, :focus)::before {
+    left: 0;
+    right: auto;
+  }
+  .scoreItems {
+    margin-left: 0;
+    width: auto;
+    gap: 3px;
+  }
+  .scoreItems span:last-child {
+    margin-left: 4px;
+  }
+  .scoreItems span {
+    width: clamp(20px, calc(12vw - 16px), 30px);
+  }
+  .runePair {
+    --main-size: 31px;
+    --sub-size: 20px;
+    gap: 3px;
+  }
+}
+@media (max-width: 520px) {
+  .historyControls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .historyControls .queueFilter {
+    width: 100%;
+  }
+  .historyControls .queueFilter button {
+    flex: 1;
+  }
+  .historyControls button {
+    font-size: 12px;
+  }
+  .historyLimit button {
+    padding: 6px 9px;
+  }
+  .historyLegend {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .historySync time {
+    margin-left: 0;
+  }
+  .localGame {
+    gap: 6px;
+    padding: 10px 7px;
+  }
+  .localGame .result {
+    padding: 5px 6px;
+  }
+  .scoreRow {
+    padding-inline: 5px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .scoreRow .rowIdentity button {
+    display: grid;
+    gap: 1px;
+    text-align: left;
+  }
+  .scoreRow .rowIdentity button svg {
+    display: none;
+  }
+  .scoreRow .lineScore {
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .scoreGear {
+    gap: 6px;
+  }
+  .runePair {
+    --main-size: 28px;
+    --sub-size: 18px;
+  }
+  .rowMode {
+    font-size: 12px;
+  }
+  .historyLimit button {
+    padding: 6px;
+  }
+  .rowIdentity .portrait {
+    max-width: 30px;
+    max-height: 30px;
+  }
+}

@@ -23,33 +23,48 @@
 .profileBanner .identity > div:last-child {
   min-width: 0;
 }
-.rankCrest {
-  margin-left: auto;
+.rankPair {
   display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 16px;
-  text-align: right;
+  align-items: stretch;
+  gap: clamp(16px, 2.2vw, 36px);
+  margin-left: auto;
   flex: none;
 }
+.rankCrest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.rankCrest + .rankCrest {
+  border-left: 1px solid #9dbee82b;
+  padding-left: clamp(16px, 2.2vw, 36px);
+}
+.rankCrest div {
+  display: grid;
+  gap: 4px;
+}
 .rankCrest b {
-  font-size: 1.36rem;
-  letter-spacing: 0.04em;
+  font-size: clamp(0.93rem, 1.32vw, 1.25rem);
+  letter-spacing: 0.02em;
 }
 .rankCrest small {
-  display: block;
-  margin-top: 5px;
-  color: #bfccdf;
+  color: #b1bfcd;
+}
+.rankCrest span {
+  font-size: 13px;
+  color: #c6d9ee;
+}
+.rankCrest img,
+.rankCrest svg {
+  width: clamp(96px, 10vw, 150px);
+  height: clamp(84px, 8.3vw, 118px);
+  object-fit: contain;
+  pointer-events: none;
 }
 .rankCrest img {
-  width: 238px;
-  height: 168px;
-  margin: -13px 0;
-  object-fit: contain;
-  /* Ranked emblems have a large transparent canvas. */
-  transform: scale(var(--crest-scale, 4.1));
+  transform: scale(3.7);
   filter: drop-shadow(0 1px 4px #62a2ff3d);
-  pointer-events: none;
 }
 .rankCrest
   img:is(
@@ -57,47 +72,53 @@
     [data-tier="GRANDMASTER"],
     [data-tier="MASTER"]
   ) {
-  --crest-scale: 3.55;
+  transform: scale(3.35);
 }
 .rankCrest svg {
-  width: 56px;
-  height: 56px;
+  padding: 18px;
   color: #8da2be;
   stroke-width: 1.2;
+}
+@media (max-width: 1000px) {
+  .profileBanner {
+    gap: 18px;
+  }
+  .rankCrest {
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+  }
+  .rankCrest div {
+    gap: 0;
+  }
+  .rankCrest b {
+    font-size: 14px;
+  }
+  .rankCrest img,
+  .rankCrest svg {
+    height: 72px;
+    width: 94px;
+  }
+  .rankCrest small,
+  .rankCrest span {
+    font-size: 12px;
+  }
 }
 @media (max-width: 780px) {
   .profileBanner {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
     padding: 16px;
   }
-  .rankCrest {
-    flex-direction: column;
-    gap: 4px;
-    text-align: center;
-    grid-row: 1;
+  .rankPair {
     grid-column: 2;
-    align-self: center;
+    grid-row: 1;
+    gap: 12px;
   }
-  .rankCrest img {
-    width: clamp(94px, 30vw, 146px);
-    height: clamp(80px, 25vw, 120px);
-    margin: 0;
-    transform: scale(var(--crest-scale, 3.8));
-  }
-  .rankCrest svg {
-    width: 36px;
-    height: 36px;
-  }
-  .rankCrest b {
-    font-size: 14px;
-    letter-spacing: 0;
-  }
-  .rankCrest small {
-    font-size: 11px;
-    margin-top: 2px;
+  .rankCrest + .rankCrest {
+    padding-left: 12px;
   }
   .profileBanner .sync {
     grid-column: 1/-1;
@@ -112,7 +133,53 @@
     font-size: 1.1rem;
   }
 }
+@media (max-width: 600px) {
+  .profileBanner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rankPair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-column: 1/-1;
+    grid-row: auto;
+    width: 100%;
+    border-top: 1px solid #9dbee82b;
+    padding-top: 10px;
+  }
+  .rankCrest {
+    flex-direction: row;
+    justify-content: center;
+    text-align: left;
+    gap: 5px;
+  }
+  .rankCrest img,
+  .rankCrest svg {
+    width: clamp(58px, 16vw, 92px);
+    height: clamp(50px, 14vw, 74px);
+  }
+  .rankCrest b {
+    font-size: clamp(12px, 3.45vw, 15px);
+    letter-spacing: 0;
+  }
+}
 @media (max-width: 380px) {
+  .rankPair {
+    gap: 4px;
+  }
+  .rankCrest + .rankCrest {
+    padding-left: 4px;
+  }
+  .rankCrest {
+    gap: 2px;
+  }
+  .rankCrest img,
+  .rankCrest svg {
+    width: 48px;
+    height: 43px;
+  }
+  .rankCrest svg {
+    padding: 6px;
+  }
   .profileBanner {
     padding: 12px;
     gap: 5px;

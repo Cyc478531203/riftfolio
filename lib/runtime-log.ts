@@ -1,8 +1,11 @@
 import {
   historyPath,
   profilePath,
+  watchPath,
+  pairPath,
   type ClientStatus,
 } from "../domain/identity";
+import { detailPath } from "../domain/history";
 import { lookupPath } from "../domain/lookup";
 
 // Never derive log labels from user-provided strings. Unknown paths are dropped.
@@ -20,6 +23,12 @@ export function webRoute(path: string) {
 }
 export function localRoute(path: string) {
   switch (path) {
+    case pairPath:
+      return "league.pair";
+    case watchPath:
+      return "league.watch";
+    case detailPath:
+      return "league.detail";
     case historyPath:
       return "league.history";
     case profilePath:

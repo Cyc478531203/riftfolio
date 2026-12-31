@@ -132,13 +132,20 @@ export async function sdkSession(connect = authenticate): Promise<Session> {
   }
 }
 
-export function sessionReader() {
+export function sessionReader(preload = false, scan = clientDirectories) {
+  // Overlap directory discovery with browser launch. Do not open lockfiles,
+  // connect to the client or load a profile until the first paired request.
+  const warmUntil = Date.now() + 5000;
+  let initial = preload ? scan().catch(() => undefined) : undefined;
   // Re-read lockfiles on every poll. Rediscover install paths periodically.
   let dirs: string[] = [];
   let expires = 0;
   return async () => {
     if (Date.now() >= expires) {
-      const found = await clientDirectories();
+      const pending = initial;
+      initial = undefined;
+      const found =
+        (Date.now() < warmUntil ? await pending : undefined) ?? (await scan());
       if (found === "multiple") return found;
       dirs = found;
       expires = Date.now() + (dirs.length ? 30000 : 5000);
@@ -176,17 +183,21 @@ export function sessionReader() {
 }
 
 export const rankRoute = "/lol-ranked/v1/current-ranked-stats";
+export const selectionRoute = "/lol-champ-select/v1/session";
 export const phaseRoute = "/lol-gameflow/v1/gameflow-phase";
 export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
 
 export type ClientRoute =
+  | `/lol-ranked/v1/ranked-stats/${string}`
   | typeof rankRoute
+  | typeof selectionRoute
   | typeof phaseRoute
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
   | `/lol-summoner/v1/summoners-by-puuid-cached/${string}`
-  | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=0&endIndex=20`
+  | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=${number}&endIndex=${number}`
+  | `/lol-match-history/v1/games/${number}`
   | "/lol-summoner/v1/current-summoner"
   | `/lol-game-data/assets/v1/profile-icons/${number}.jpg`;
 export function readClient(
@@ -198,6 +209,8 @@ export function readClient(
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
     path !== rankRoute &&
+    !/^\/lol-ranked\/v1\/ranked-stats\/[a-zA-Z0-9_-]{20,128}$/.test(path) &&
+    path !== selectionRoute &&
     path !== phaseRoute &&
     path !== historyRoute &&
     !/^\/lol-summoner\/v1\/alias\/lookup\?gameName=(?:[a-zA-Z0-9]|%[a-fA-F0-9]{2}){1,96}&tagLine=[a-zA-Z0-9]{1,5}$/.test(
@@ -206,7 +219,8 @@ export function readClient(
     !/^\/lol-summoner\/v1\/summoners-by-puuid-cached\/[a-zA-Z0-9_-]{20,128}$/.test(
       path,
     ) &&
-    !/^\/lol-match-history\/v1\/products\/lol\/[a-zA-Z0-9_-]{20,128}\/matches\?begIndex=0&endIndex=20$/.test(
+    !/^\/lol-match-history\/v1\/games\/[1-9]\d{0,15}$/.test(path) &&
+    !/^\/lol-match-history\/v1\/products\/lol\/(?:current-summoner|[a-zA-Z0-9_-]{20,128})\/matches\?begIndex=(?:0&endIndex=20|20&endIndex=40|40&endIndex=60|60&endIndex=80|80&endIndex=100)$/.test(
       path,
     ) &&
     !/^\/lol-game-data\/assets\/v1\/profile-icons\/\d+\.jpg$/.test(path)
@@ -222,7 +236,9 @@ export function readClient(
         auth: "riot:" + session.password,
         agent: false,
         rejectUnauthorized: true,
-        signal: AbortSignal.timeout(2300),
+        signal: AbortSignal.timeout(
+          path.startsWith("/lol-match-history/") ? 4800 : 2300,
+        ),
       },
       (res) => {
         if (res.statusCode !== 200) {
@@ -241,7 +257,13 @@ export function readClient(
         res.on("error", reject);
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
-          if (size > 512 * 1024) res.destroy(Error("Response too large"));
+          if (
+            size >
+            (path.startsWith("/lol-match-history/")
+              ? 2 * 1024 * 1024
+              : 512 * 1024)
+          )
+            res.destroy(Error("Response too large"));
           else chunks.push(chunk);
         });
         res.on("end", () => resolve(Buffer.concat(chunks)));

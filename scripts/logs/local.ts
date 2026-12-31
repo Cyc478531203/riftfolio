@@ -62,6 +62,8 @@ export function localLogger(service: Service, write = fileWriter(service)) {
       const status = res.statusCode;
       const outcome = res.writableFinished ? profileStates.get(res) : "aborted";
       if (req.method === "OPTIONS" && status === 204) return;
+      // Closing a tab normally aborts its long-lived notification stream.
+      if (event === "league.watch" && status === 200) return;
       if (
         event === "league.profile" &&
         status === 200 &&

@@ -12,7 +12,7 @@ import {
 import { avg, groupBy, kda, wr, type Game } from "@/domain/games";
 import { hero, type Role } from "@/domain/champions";
 import { useWorkspace } from "./context";
-import { Inventory, Line, Modal, PartyBadge, Portrait } from "./ui";
+import { Line, Modal, PartyBadge, Portrait } from "./ui";
 
 const rating = (m: Game) =>
   Math.round(
@@ -274,13 +274,12 @@ export function Recent({
         >
           <span className="result">
             {game.win ? "胜利" : "失败"}
-            <small>{game.minutes} 分钟</small>
             {game.party && <PartyBadge partner={game.party} />}
           </span>
           <span className="versus">
-            <Portrait id={game.champ} size={40} />
+            <Portrait id={game.champ} size={40} iconOnly />
             <small>vs</small>
-            <Portrait id={game.enemy} size={32} />
+            <Portrait id={game.enemy} size={32} iconOnly />
           </span>
           <span>
             {game.kills} / {game.deaths} / {game.assists}
@@ -295,7 +294,6 @@ export function Recent({
               <small>10 分经济差</small>
             </span>
           )}
-          <Inventory game={game} />
           <span className="gameMeta">
             {party && game.party}
             <small>{game.patch}</small>

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { RecentMatch } from "../domain/history";
+import {
+  isHistoryLimit,
+  isPracticeGame,
+  type RecentMatch,
+} from "../domain/history";
+import { isRemake, laneOf, runeChoice, scoreboard } from "./match-data";
 import {
   parseQuery,
   sameID,
@@ -11,6 +16,12 @@ type Sources = Pick<
   Cloudflare.Env,
   "RIOT_API_KEY" | "CN_MATCH_URL" | "CN_MATCH_TOKEN"
 >;
+export function configuredSources(env: Sources) {
+  return {
+    cn: !!(env.CN_MATCH_URL && env.CN_MATCH_TOKEN),
+    riot: !!env.RIOT_API_KEY,
+  };
+}
 const natural = z.number().int().nonnegative().safe();
 const performance = z.object({
   championId: natural.positive(),
@@ -19,24 +30,28 @@ const performance = z.object({
   deaths: natural,
   assists: natural,
 });
-const match = z.object({
-  gameCreation: natural.positive(),
-  gameDuration: natural.positive(),
-  queueId: natural,
-  gameType: z.string(),
-  participants: z.array(performance.extend({ puuid: z.string() })),
-});
+const match = z
+  .object({
+    gameCreation: natural.positive(),
+    gameDuration: natural.positive(),
+    queueId: natural,
+    gameType: z.string(),
+    participants: z.array(
+      performance.extend({ puuid: z.string() }).passthrough(),
+    ),
+  })
+  .passthrough();
 const identity = z.object({ gameName: z.string(), tagLine: z.string() });
 const account = identity.extend({
   puuid: z.string().regex(/^[A-Za-z0-9_-]{20,128}$/),
 });
-const matchIds = z.array(z.string().regex(/^[A-Z0-9]+_[0-9]+$/)).max(10);
+const matchIds = z.array(z.string().regex(/^[A-Z0-9]+_[0-9]+$/)).max(20);
 const mainland = identity.extend({
   privacy: z.enum(["PUBLIC", "PRIVATE"]),
   summonerLevel: natural.nullish(),
   games: z
-    .array(match.omit({ participants: true }).merge(performance))
-    .max(20)
+    .array(match.omit({ participants: true }).merge(performance).passthrough())
+    .max(100)
     .optional(),
 });
 type Row = z.infer<typeof performance> &
@@ -45,10 +60,21 @@ type Row = z.infer<typeof performance> &
     "gameCreation" | "gameDuration" | "queueId" | "gameType"
   >;
 
-function summarize(row: Row): RecentMatch[] {
-  if (row.gameType !== "MATCHED_GAME" || row.queueId === 0) return [];
+function summarize(row: Row, source: unknown = row): RecentMatch[] {
+  if (
+    row.gameType !== "MATCHED_GAME" ||
+    row.queueId === 0 ||
+    isPracticeGame(source)
+  )
+    return [];
+  const lane = laneOf(row, row.queueId);
+  const board = scoreboard(source);
   return [
     {
+      ...(lane ? { lane } : {}),
+      ...(isRemake(source) ? { remake: true } : {}),
+      ...(board ? { scoreboard: board } : {}),
+      ...runeChoice(row),
       started: row.gameCreation,
       seconds: row.gameDuration,
       queue: row.queueId,
@@ -109,6 +135,17 @@ export async function onlineLookup(
   const query = parseQuery(input);
   if (!query || query.region === "local") return { status: 400 };
   const { region, name, tag } = query;
+  const { offset = 0, limit = 20 } = input as Record<string, unknown>;
+  if (
+    !isHistoryLimit(limit) ||
+    typeof offset !== "number" ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset % 20 !== 0 ||
+    offset >= limit ||
+    (region === "cn" && offset !== 0)
+  )
+    return { status: 400 };
   const init = {
     signal: AbortSignal.timeout(11000),
     redirect: "error",
@@ -129,7 +166,11 @@ export async function onlineLookup(
           "content-type": "application/json",
           authorization: "Bearer " + env.CN_MATCH_TOKEN,
         },
-        body: JSON.stringify({ gameName: name, tagLine: tag }),
+        body: JSON.stringify({
+          gameName: name,
+          tagLine: tag,
+          ...(limit !== 20 ? { limit } : {}),
+        }),
       });
       const profile = mainland.parse(await json(res));
       if (profile.privacy !== "PUBLIC") return { status: 403 };
@@ -137,7 +178,7 @@ export async function onlineLookup(
       return result(
         query,
         profile,
-        profile.games.flatMap(summarize),
+        profile.games.flatMap((row) => summarize(row)).slice(0, limit),
         profile.summonerLevel,
       );
     }
@@ -161,7 +202,7 @@ export async function onlineLookup(
     const ids = matchIds.parse(
       await get(
         region,
-        `/lol/match/v5/matches/by-puuid/${player.puuid}/ids?start=0&count=10`,
+        `/lol/match/v5/matches/by-puuid/${player.puuid}/ids?start=${offset}&count=${Math.min(20, limit - offset)}`,
       ),
     );
     const games: RecentMatch[] = [];
@@ -177,7 +218,7 @@ export async function onlineLookup(
             (p) => p.puuid === player.puuid,
           );
           if (target.length !== 1) throw new SourceError(502);
-          return summarize({ ...info, ...target[0] });
+          return summarize({ ...info, ...target[0] }, info);
         }),
       );
       for (const entry of batch) {
@@ -191,7 +232,10 @@ export async function onlineLookup(
       }
     }
     if (missed && !games.length) return { status: 502 };
-    return result(query, player, games, null, missed > 0);
+    const response = result(query, player, games, null, missed > 0);
+    if (response.status === 200)
+      response.data.more = ids.length === 20 && offset + 20 < limit;
+    return response;
   } catch (error) {
     return { status: error instanceof SourceError ? error.status : 502 };
   }

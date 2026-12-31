@@ -12,11 +12,12 @@ import {
 } from "@/domain/games";
 import { hero, type Role } from "@/domain/champions";
 import { snapshots, type Patch } from "@/domain/patches";
+import type { HistoryLimit } from "@/domain/history";
 import { type Section, WorkspaceContext } from "./context";
 import { Lanes, Select, MatchDetail } from "./ui";
 import { Finder, AccountPicker, PlayerPortrait } from "./PlayerPicker";
 import { useLocalClient } from "./useLocalClient";
-import { regions, type Query, type Lookup } from "@/domain/lookup";
+import { regions, sameID, type Query, type Lookup } from "@/domain/lookup";
 import { ClientMatches, LockedMatches, MatchList } from "./ClientMatches";
 import { readRecords, writeRecord } from "./records";
 import { RankCrest } from "./RankCrest";
@@ -53,7 +54,17 @@ export default function Page() {
 }
 
 function Session({
-  connection: { client, busy, retry, session, refreshHistory, pairing, lookup },
+  connection: {
+    client,
+    busy,
+    retry,
+    session,
+    refreshHistory,
+    pairing,
+    lookup,
+    loadDetail,
+    setHistoryLimit,
+  },
   section,
   setSection,
 }: {
@@ -66,9 +77,11 @@ function Session({
   const demo = account ? viewed : null;
   const history = section === "个人概览" || section === "对局档案";
   const retained = !account && history ? session.snapshot : null;
-  const [search, setSearch] = useState<{ query: Query; data: Lookup } | null>(
-    null,
-  );
+  const [search, setSearch] = useState<{
+    query: Query;
+    data: Lookup;
+    limit?: HistoryLimit;
+  } | null>(null);
   const searched = history ? search : null;
   const [updating, setUpdating] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -134,15 +147,24 @@ function Session({
     setSearch(next);
     navigate("个人概览");
   }
-  async function refreshResult() {
+  async function visit(query: Query, signal: AbortSignal) {
+    if (query.region === "local" && account && sameID(query, account)) {
+      setViewed(null);
+      showResult(null);
+      return;
+    }
+    const data = await lookup(query, signal);
+    if (!signal.aborted) showResult({ query, data });
+  }
+  async function refreshResult(limit: HistoryLimit = searched?.limit ?? 20) {
     if (!searched || updating) return;
     const controller = new AbortController();
     pending.current = controller;
     setUpdating(true);
     try {
-      const data = await lookup(searched.query, controller.signal);
+      const data = await lookup(searched.query, controller.signal, limit);
       if (!controller.signal.aborted)
-        setSearch({ query: searched.query, data });
+        setSearch({ query: searched.query, data, limit });
     } catch (err) {
       if (!controller.signal.aborted) {
         // A failed refresh may indicate a newly private profile. Do not
@@ -310,7 +332,12 @@ function Session({
                     </div>
                     <div className="server">
                       {searched ? (
-                        <span className="connectionHint">按 ID 查询</span>
+                        <button
+                          className="backHistory"
+                          onClick={() => showResult(null)}
+                        >
+                          {account || retained ? "返回我的战绩" : "退出查询"}
+                        </button>
                       ) : retained ? (
                         <span className="connectionHint">
                           上次登录 · 仅供回看
@@ -318,7 +345,9 @@ function Session({
                       ) : (
                         <>
                           <span className="liveDot" />
-                          已连接 · 自动同步资料
+                          {pairing.live
+                            ? "已连接 · 实时监听"
+                            : "已连接 · 定时检测"}
                         </>
                       )}
                     </div>
@@ -335,13 +364,7 @@ function Session({
                 )}
               </div>
             </div>
-            {searched && (
-              <div className="sync">
-                <button onClick={() => showResult(null)}>
-                  {account || retained ? "返回我的战绩" : "退出查询"}
-                </button>
-              </div>
-            )}
+
             {demo && account && (
               <div className="sync">
                 <button onClick={() => switchPlayer(account)}>
@@ -349,7 +372,9 @@ function Session({
                 </button>
               </div>
             )}
-            {!searched && <RankCrest player={player} />}
+            {(!searched || searched.data.player.ranks) && (
+              <RankCrest player={player} />
+            )}
           </section>
         ) : (
           section !== "BP 沙盘" && (
@@ -399,6 +424,17 @@ function Session({
         )}
         {searched && (
           <MatchList
+            search={() => setPopup("search")}
+            key={searched.data.player.id + searched.query.region}
+            query={searched.query}
+            loadDetail={loadDetail}
+            visit={visit}
+            limit={searched.limit ?? 20}
+            changeLimit={(limit) => {
+              if (searched.data.games.length >= limit)
+                setSearch({ ...searched, limit });
+              else void refreshResult(limit);
+            }}
             result={searched.data.games}
             loading={updating}
             refresh={refreshResult}
@@ -412,13 +448,21 @@ function Session({
           <LockedMatches
             search={() => setPopup("search")}
             pair={pair}
+            launchError={pairing.launchError}
             client={client}
             busy={busy}
             retry={retry}
           />
         )}
         {history && !searched && (account || retained) && !demo && (
-          <ClientMatches session={session} refresh={refreshHistory} />
+          <ClientMatches
+            search={() => setPopup("search")}
+            session={session}
+            refresh={refreshHistory}
+            loadDetail={loadDetail}
+            visit={visit}
+            changeLimit={setHistoryLimit}
+          />
         )}
         {overview && demo && <Overview />}
         {section === "对局档案" && demo && (

@@ -7,6 +7,7 @@ export type ClientStatus =
       player: LocalPlayer;
       epoch: string;
       activity?: Activity;
+      historyVersion?: 2;
     }
   | {
       state:
@@ -20,6 +21,9 @@ export type ClientStatus =
     };
 
 export type ClientView = ClientStatus | { state: "checking" | "browser" };
+export const watchPath = "/__riftfolio/league/watch";
+export const pairPath = "/__riftfolio/league/pair";
+export type ClientSignal = "live" | "fallback" | "refresh" | "reset";
 export const historyPath = "/__riftfolio/league/history";
 export const profilePath = "/__riftfolio/league/profile";
 

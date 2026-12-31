@@ -1,4 +1,5 @@
-import type { Ranked } from "./rank";
+import itemNames from "./itemNames.json";
+import type { Ranked, RankedQueues } from "./rank";
 import { hero, pools, roles, type Role } from "./champions";
 
 export const players = [
@@ -52,49 +53,13 @@ export type LocalPlayer = {
   profileIconId: number | null;
   avatar: string | null;
   ranked?: Ranked | null;
+  ranks?: RankedQueues;
 };
 export type Player = DemoPlayer | LocalPlayer;
 export function isLocalPlayer(p: Player): p is LocalPlayer {
   return "profileIconId" in p;
 }
-export const items: Record<number, string> = {
-  1056: "多兰之戒",
-  1055: "多兰之刃",
-  3865: "云游图鉴",
-  1102: "风行狐幼体",
-  3020: "法师之靴",
-  3006: "狂战士胫甲",
-  3047: "铁板靴",
-  3158: "明朗之靴",
-  3089: "灭世者的死亡之帽",
-  6655: "卢登的伙伴",
-  3118: "黯炎火炬",
-  3157: "中娅沙漏",
-  4645: "影焰",
-  3135: "虚空之杖",
-  3115: "纳什之牙",
-  3031: "无尽之刃",
-  3036: "多米尼克领主的致意",
-  3094: "疾射火炮",
-  3153: "破败王者之刃",
-  6672: "海妖杀手",
-  6673: "不朽盾弓",
-  3072: "饮血剑",
-  3078: "三相之力",
-  6631: "挺进破坏者",
-  3071: "黑色切割者",
-  3053: "斯特拉克的挑战护手",
-  6333: "死亡之舞",
-  3026: "守护天使",
-  3107: "救赎",
-  3504: "炽热香炉",
-  3190: "钢铁烈阳之匣",
-  3109: "骑士之誓",
-  3050: "基克的聚合",
-  3068: "日炎圣盾",
-  6662: "冰脉护手",
-  3075: "荆棘之甲",
-};
+export const items: Record<number, string> = itemNames;
 export const keystones: Record<string, string> = {
   电刑: "Domination/Electrocute/Electrocute",
   召唤艾黎: "Sorcery/SummonAery/SummonAery",

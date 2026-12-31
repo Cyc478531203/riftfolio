@@ -98,7 +98,6 @@ header,
 .archiveFilters,
 .matchTitle,
 .rune,
-.gear,
 .party,
 .draftFilters,
 .confirm,
@@ -734,7 +733,7 @@ header,
 }
 .gameRow {
   display: grid;
-  grid-template-columns: 70px 126px 116px 1fr 66px 16px;
+  grid-template-columns: 70px 126px 116px 1fr 16px;
   width: 100%;
   gap: 10px;
   align-items: center;
@@ -755,28 +754,6 @@ header,
 }
 .versus {
   gap: 7px;
-}
-.gear {
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.gear > span {
-  position: relative;
-  isolation: isolate;
-  height: 29px;
-  width: 29px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: #223343;
-  display: grid;
-  place-items: center;
-}
-.gear img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
 }
 .gameRow > svg {
   color: var(--quiet);
@@ -1233,7 +1210,7 @@ textarea {
     padding: 9px;
   }
   .gameRow {
-    grid-template-columns: 60px 105px 100px 1fr 16px;
+    grid-template-columns: 60px 105px 1fr 16px;
   }
   .gameMeta {
     display: none;
@@ -1397,7 +1374,7 @@ textarea {
     display: none;
   }
   .gameRow {
-    grid-template-columns: 60px 100px 93px 1fr 14px;
+    grid-template-columns: 60px 100px 1fr 14px;
   }
 }
 @media (max-width: 600px) {
@@ -1550,14 +1527,6 @@ textarea {
     grid-template-columns: 48px 85px 1fr 16px;
     gap: 7px;
     padding: 10px 0;
-  }
-  .gameRow .gear {
-    grid-column: 3;
-    gap: 2px;
-  }
-  .gameRow .gear > span {
-    width: 20px;
-    height: 20px;
   }
   .gameRow > svg {
     grid-column: 4;

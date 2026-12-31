@@ -188,15 +188,18 @@ test("personal data is lane-specific, ignores trinkets and counts an item once p
   assert.notEqual(noteKey(key), noteKey({ ...key, lane: "辅助" }));
   assert.notEqual(noteKey(key), noteKey({ ...key, opponent: "Ryze" }));
 });
-test("public matches, ARAM and malformed optional fields cannot contribute preferences", () => {
+test("public matches and ARAM show runes without personal equipment or invalid preferences", () => {
   const other = history([participant], "other")[0];
-  assert.equal(other.keystone, undefined);
-  assert.equal(other.lane, undefined);
+  assert.equal(other.keystone, 8112);
+  assert.equal(other.lane, "辅助");
   assert.equal(other.items, undefined);
   const aram = recentMatches({
     games: { games: [{ ...match, queueId: 450, participants: [participant] }] },
   })![0];
-  assert.deepEqual(aram, { ...other, queue: 450 });
+  assert.equal(aram.lane, undefined);
+  assert.equal(aram.keystone, 8112);
+  assert.equal(summarizePreferences([aram], "Annie", "辅助").games, 0);
+  assert.equal(aram.items, undefined);
   const bad = history([
     {
       ...participant,

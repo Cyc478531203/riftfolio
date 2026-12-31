@@ -76,6 +76,8 @@ test("guest search never needs a local session and publishes only public summari
       games: [
         sample,
         { ...sample, gameType: "CUSTOM_GAME" },
+        { ...sample, queueId: 3140 },
+        { ...sample, gameMode: "PRACTICETOOL" },
         { ...sample, queueId: 0 },
       ],
     });
@@ -200,6 +202,20 @@ test("local public lookup checks exact ID, privacy, account switch and custom ga
       );
       return encode(alias);
     }
+    if (path.startsWith("/lol-ranked/v1/ranked-stats/")) {
+      assert.equal(path, "/lol-ranked/v1/ranked-stats/" + account.puuid);
+      return encode({
+        puuid: account.puuid,
+        queues: [
+          {
+            queueType: "RANKED_SOLO_5x5",
+            tier: "GOLD",
+            division: "II",
+            leaguePoints: 36,
+          },
+        ],
+      });
+    }
     if (path.endsWith("/" + account.puuid)) return encode(account);
     assert.equal(
       path,
@@ -214,6 +230,8 @@ test("local public lookup checks exact ID, privacy, account switch and custom ga
         games: [
           item,
           { ...item, gameType: "CUSTOM_GAME" },
+          { ...item, queueId: 3140 },
+          { ...item, gameMode: "PRACTICETOOL" },
           { ...item, queueId: 0 },
           { ...item, participantIdentities: [{ player: self }] },
         ],
@@ -236,7 +254,10 @@ test("local public lookup checks exact ID, privacy, account switch and custom ga
   alias = { puuid: account.puuid };
   const found = await lookup(owner, input);
   assert.equal(found.status, 200);
-  if (found.status === 200) assert.deepEqual(found.data.games, [summary]);
+  if (found.status === 200) {
+    assert.deepEqual(found.data.games, [summary]);
+    assert.equal(found.data.player.ranks?.solo?.tier, "GOLD");
+  }
   assert.ok(!JSON.stringify(found).includes(account.puuid));
   changed = true;
   reads = 0;

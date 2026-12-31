@@ -2,10 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { recordProfileState } from "../logs/local";
 import type { Plugin } from "vite";
 import { lookupPath } from "../../domain/lookup";
+import { detailPath, isHistoryLimit } from "../../domain/history";
+import { sessionReader } from "./client";
+import { createDetailReader } from "./detail";
 import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
-import { profilePath, historyPath } from "../../domain/identity";
-import { createProfileReader } from "./profile";
+import { profilePath, historyPath, watchPath } from "../../domain/identity";
+import { createLiveProfiles } from "./events";
+import type { createProfileReader } from "./profile";
 
 export function localOnly(req: IncomingMessage) {
   const { headers, socket } = req;
@@ -13,7 +17,9 @@ export function localOnly(req: IncomingMessage) {
   return (
     req.method === "GET" &&
     (req.url === profilePath ||
+      req.url === watchPath ||
       req.url === historyPath ||
+      req.url === detailPath ||
       req.url === lookupPath) &&
     headers.host === host &&
     socket.remoteAddress === "127.0.0.1" &&
@@ -24,13 +30,33 @@ export function localOnly(req: IncomingMessage) {
 }
 
 export function localReads(
-  read = createProfileReader(),
-  history = createHistoryReader(),
-  lookup = createLookupReader(),
+  read?: ReturnType<typeof createProfileReader>,
+  history?: ReturnType<typeof createHistoryReader>,
+  lookup?: ReturnType<typeof createLookupReader>,
+  detail?: ReturnType<typeof createDetailReader>,
+  live = createLiveProfiles(sessionReader(process.argv.includes("--open"))),
 ) {
+  const games =
+    history ??
+    createHistoryReader(
+      live.discover,
+      undefined,
+      undefined,
+      live.assignedLane,
+      live,
+    );
+  const search =
+    lookup ?? createLookupReader(live.discover, undefined, undefined, live);
+  const board =
+    detail ?? createDetailReader(live.discover, undefined, undefined, live);
   return async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === watchPath) return live.watch(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    if (req.url === historyPath || req.url === lookupPath) {
+    if (
+      req.url === historyPath ||
+      req.url === lookupPath ||
+      req.url === detailPath
+    ) {
       const expected = req.headers["x-rift-account"];
       if (
         typeof expected !== "string" ||
@@ -39,7 +65,12 @@ export function localReads(
         res.writeHead(401).end();
         return;
       }
-      if (req.url === lookupPath) {
+      const limit = Number(req.headers["x-rift-count"] ?? 20);
+      if (!isHistoryLimit(limit)) {
+        res.writeHead(400).end();
+        return;
+      }
+      if (req.url === lookupPath || req.url === detailPath) {
         const input = req.headers["x-rift-search"];
         let query: unknown;
         try {
@@ -48,21 +79,24 @@ export function localReads(
         } catch {
           /* handled as invalid input */
         }
-        const result = await lookup(expected, query);
+        const result =
+          req.url === detailPath
+            ? await board(expected, query)
+            : await search(expected, query, limit);
         res
           .writeHead(result.status)
           .end(result.status === 200 ? JSON.stringify(result.data) : undefined);
         return;
       }
-      const result = await history(expected);
+      const result = await games(expected, limit);
       if (result.status !== 200) {
         res.writeHead(result.status).end();
         return;
       }
-      res.end(JSON.stringify({ games: result.games }));
+      res.end(JSON.stringify({ games: result.games, partial: result.partial }));
       return;
     }
-    const result = await read();
+    const result = await (read ?? live.read)();
     recordProfileState(res, result.state);
     res.end(JSON.stringify(result));
   };
