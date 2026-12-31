@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ScoreRow } from "@/domain/history";
 import { items as itemNames } from "@/domain/games";
 
-// Use the same Data Dragon version as the Chinese item-name catalogue.
+// Reuse the portrait CDN connection. Data Dragon covers missing icons.
 function Slot({ id }: { id: number }) {
   const [failed, setFailed] = useState(0);
   if (!Number.isSafeInteger(id) || id <= 0 || id >= 100000)
@@ -16,8 +16,8 @@ function Slot({ id }: { id: number }) {
           referrerPolicy="no-referrer"
           src={
             (failed
-              ? "https://game.gtimg.cn/images/lol/act/img/item/"
-              : "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/") +
+              ? "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/"
+              : "https://game.gtimg.cn/images/lol/act/img/item/") +
             id +
             ".png"
           }

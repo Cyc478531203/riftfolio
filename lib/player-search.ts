@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { isHistoryLimit, type RecentMatch } from "../domain/history";
+import {
+  isHistoryLimit,
+  isPracticeGame,
+  type RecentMatch,
+} from "../domain/history";
 import { isRemake, laneOf, runeChoice, scoreboard } from "./match-data";
 import {
   parseQuery,
@@ -57,7 +61,12 @@ type Row = z.infer<typeof performance> &
   >;
 
 function summarize(row: Row, source: unknown = row): RecentMatch[] {
-  if (row.gameType !== "MATCHED_GAME" || row.queueId === 0) return [];
+  if (
+    row.gameType !== "MATCHED_GAME" ||
+    row.queueId === 0 ||
+    isPracticeGame(source)
+  )
+    return [];
   const lane = laneOf(row, row.queueId);
   const board = scoreboard(source);
   return [

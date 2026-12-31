@@ -76,6 +76,8 @@ test("guest search never needs a local session and publishes only public summari
       games: [
         sample,
         { ...sample, gameType: "CUSTOM_GAME" },
+        { ...sample, queueId: 3140 },
+        { ...sample, gameMode: "PRACTICETOOL" },
         { ...sample, queueId: 0 },
       ],
     });
@@ -228,6 +230,8 @@ test("local public lookup checks exact ID, privacy, account switch and custom ga
         games: [
           item,
           { ...item, gameType: "CUSTOM_GAME" },
+          { ...item, queueId: 3140 },
+          { ...item, gameMode: "PRACTICETOOL" },
           { ...item, queueId: 0 },
           { ...item, participantIdentities: [{ player: self }] },
         ],

@@ -186,11 +186,13 @@ export function MatchBoard({
                           </div>
                         </div>
                         {scores(p)}
-                        <Equipment items={p.items} trinket={p.trinket} />
-                        <RunePair
-                          keystone={p.keystone}
-                          secondaryStyle={p.secondaryStyle}
-                        />
+                        <div className="scoreGear">
+                          <RunePair
+                            keystone={p.keystone}
+                            secondaryStyle={p.secondaryStyle}
+                          />
+                          <Equipment items={p.items} trinket={p.trinket} />
+                        </div>
                       </div>
                     );
                   })}

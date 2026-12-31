@@ -2,7 +2,11 @@ import type { MatchSource, MatchIndex } from "./matchIndex";
 import { inventory } from "../../lib/equipment";
 import { z } from "zod";
 import { laneOf, isRemake, runeChoice } from "../../lib/match-data";
-import type { RecentMatch, HistoryLimit } from "../../domain/history";
+import {
+  isPracticeGame,
+  type RecentMatch,
+  type HistoryLimit,
+} from "../../domain/history";
 import type { AssignedLane } from "./positions";
 import type { Role } from "../../domain/champions";
 import { publicProfile } from "./profile";
@@ -87,7 +91,13 @@ function parsePage(
   const rows = page.data.games.games;
   const result: { game: RecentMatch; id?: number }[] = [];
   let excluded = 0;
+  let skippedPractice = false;
   for (const row of rows) {
+    if (isPracticeGame(row)) {
+      excluded++;
+      skippedPractice = true;
+      continue;
+    }
     // This endpoint returns only the active participant. Never infer who
     // the player is from the order of a full roster.
     const parsed = match.safeParse(row);
@@ -146,6 +156,7 @@ function parsePage(
   return {
     rows: result.sort((a, b) => b.game.started - a.game.started).slice(0, 100),
     more: rows.length >= 20,
+    skippedPractice,
   };
 }
 export function recentMatches(payload: unknown, publicTarget?: string) {
@@ -179,12 +190,16 @@ export async function readPages(
   index?: ReturnType<MatchIndex>,
 ) {
   const games = new Map<number, RecentMatch>();
-  for (let offset = 0; offset < limit; offset += 20) {
+  // A practice game consumes an upstream slot, not a slot in the user's
+  // window. Backfill from later pages within the client's 100-row range.
+  let skippedPractice = false;
+  for (let offset = 0; offset < 100; offset += 20) {
     const page = await readPage(get, offset, publicTarget, assigned).catch(
       () => null,
     );
     if (!page)
       return offset ? { games: [...games.values()], partial: true } : null;
+    skippedPractice ||= page.skippedPractice;
     const before = games.size;
     for (const entry of page.rows) {
       const { game } = entry;
@@ -192,7 +207,12 @@ export async function readPages(
       games.set(game.started, game);
       index?.remember(entry);
     }
-    if (!page.more || games.size >= limit) break;
+    if (
+      !page.more ||
+      games.size >= limit ||
+      (!skippedPractice && offset + 20 >= limit)
+    )
+      break;
     if (page.rows.length && before === games.size)
       return { games: [...games.values()], partial: true };
   }

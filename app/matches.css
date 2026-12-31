@@ -104,13 +104,10 @@
   align-items: center;
   text-align: left;
   position: relative;
-  grid-template-columns: minmax(68px, 19%) minmax(55px, 24%) 1fr minmax(
-      120px,
-      22%
-    );
-  gap: 12px;
+  grid-template-columns: 66px 48px minmax(0, 1fr) minmax(120px, 31%);
+  gap: 16px;
   cursor: pointer;
-  padding: 10px 22px;
+  padding: 9px 20px;
   min-height: 66px;
   background:
     linear-gradient(
@@ -251,12 +248,19 @@
 .scoreRow {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(105px, 0.4fr) 272px 66px;
+  grid-template-columns: minmax(0, 1fr) minmax(106px, 0.58fr) 346px;
   padding: 6px 10px;
   gap: 12px;
   border-bottom: 1px solid #ffffff0d;
 }
+.scoreGear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .scoreItems {
+  margin-left: auto;
+  width: 272px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -371,11 +375,8 @@
     padding-inline: 12px;
   }
   .localGame {
-    grid-template-columns: minmax(68px, 16%) minmax(55px, 20%) 1fr minmax(
-        120px,
-        22%
-      );
-    gap: 8px;
+    grid-template-columns: 62px 48px minmax(0, 1fr) minmax(120px, 30%);
+    gap: 12px;
     padding: 10px 12px;
   }
 }
@@ -430,8 +431,8 @@
     overflow-wrap: anywhere;
   }
   .localGame .portrait {
-    max-width: 38px;
-    max-height: 38px;
+    max-width: 42px;
+    max-height: 42px;
   }
   .rowIdentity {
     gap: 7px;
@@ -450,25 +451,30 @@
   .scoreRow {
     padding: 7px;
     gap: 6px;
-    grid-template-columns: minmax(0, 1fr) auto 58px;
+    grid-template-columns: minmax(0, 1fr) minmax(85px, 24%);
   }
-  .scoreRow .runePair {
-    grid-area: 1/3;
+  .scoreGear {
+    grid-column: 1/-1;
+    gap: 8px;
+  }
+  .scoreGear .runePair:is(:hover, :focus)::before {
+    left: 0;
+    right: auto;
   }
   .scoreItems {
-    grid-column: 1/-1;
-    justify-content: flex-start;
-    padding-left: 43px;
+    margin-left: 0;
+    width: auto;
+    gap: 3px;
   }
   .scoreItems span:last-child {
     margin-left: 4px;
   }
   .scoreItems span {
-    width: clamp(24px, 7.2vw, 30px);
+    width: clamp(20px, calc(12vw - 16px), 30px);
   }
   .runePair {
-    --main-size: 32px;
-    --sub-size: 21px;
+    --main-size: 31px;
+    --sub-size: 20px;
     gap: 3px;
   }
 }
@@ -505,7 +511,7 @@
   }
   .scoreRow {
     padding-inline: 5px;
-    grid-template-columns: minmax(0, 1fr) auto 58px;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .scoreRow .rowIdentity button {
     display: grid;
@@ -520,8 +526,12 @@
   }
 }
 @media (max-width: 370px) {
-  .scoreItems {
-    padding-left: 0;
+  .scoreGear {
+    gap: 6px;
+  }
+  .runePair {
+    --main-size: 28px;
+    --sub-size: 18px;
   }
   .rowMode {
     font-size: 12px;

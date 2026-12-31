@@ -437,3 +437,38 @@ test("switching to an already loaded window is local, an explicit refresh still 
   );
   assert.equal(matchSession(larger, { type: "refresh" }).status, "loading");
 });
+test("practice does not consume a slot in a recent window or enter the detail index", async () => {
+  const entries = JSON.parse(page(0, 20).toString());
+  entries.games.games[0].queueId = 3140;
+  const index = matchIndex()("owner");
+  let reads = 0;
+  const result = await readPages(
+    async (path) => {
+      reads++;
+      return path.includes("begIndex=0") ? raw(entries) : page(20, 2);
+    },
+    20,
+    undefined,
+    undefined,
+    index,
+  );
+  assert.equal(reads, 2);
+  assert.equal(result?.games.length, 20);
+  assert.ok(result?.games.every((g) => g.queue === 420));
+  assert.equal(result?.games.at(-1)?.page, 20);
+  assert.equal(index.find(game), undefined);
+  assert.equal(scoreboard({ ...full, gameMode: "PRACTICETOOL" }), undefined);
+  assert.equal(scoreboard({ ...full, queueId: 3140 }), undefined);
+});
+test("an inclusive first page with one practice match needs no extra request", async () => {
+  const entries = JSON.parse(page(0, 21).toString());
+  entries.games.games[0].gameMode = "PRACTICETOOL";
+  let reads = 0;
+  const result = await readPages(async () => {
+    reads++;
+    return raw(entries);
+  }, 20);
+  assert.equal(reads, 1);
+  assert.equal(result?.games.length, 20);
+  assert.equal(result?.games[0].started, game.started - 10000);
+});

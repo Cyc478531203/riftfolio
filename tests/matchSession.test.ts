@@ -206,3 +206,40 @@ test("local API rechecks the account around every read and handles an unsupporte
   const offline = createHistoryReader(async () => null);
   assert.deepEqual(await offline(player.id), { status: 401 });
 });
+test("local practice is filtered by mode or queue before validation while regular customs stay visible", () => {
+  const modes = [
+    {
+      ...game,
+      gameType: "CUSTOM_GAME",
+      queueId: 3140,
+      gameMode: "PRACTICETOOL",
+      isCustomGame: false,
+    },
+    { ...game, gameMode: "practice_tool" },
+    { ...game, queueId: 3140 },
+    { gameMode: "PRACTICETOOL" },
+  ];
+  const regular = {
+    ...game,
+    queueId: 0,
+    gameMode: "CLASSIC",
+    gameType: "CUSTOM_GAME",
+  };
+  assert.deepEqual(recentMatches({ games: { games: modes } }), []);
+  assert.deepEqual(recentMatches({ games: { games: [...modes, regular] } }), [
+    { ...games[0], queue: 0 },
+  ]);
+  assert.deepEqual(
+    recentMatches({ games: { games: [...modes, game] } }),
+    games,
+  );
+});
+test("an older helper cannot add practice to the retained account snapshot or preference samples", () => {
+  const incoming = [
+    { ...games[0], started: games[0].started + 10, queue: 3140 },
+    ...games,
+  ];
+  const result = matchSession(connected, { ...loaded, games: incoming });
+  assert.deepEqual(result.snapshot?.games, games);
+  assert.deepEqual(matchSession(result, logout).snapshot?.games, games);
+});

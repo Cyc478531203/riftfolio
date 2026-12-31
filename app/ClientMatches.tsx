@@ -248,7 +248,7 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
       aria-label={`${label} ${name} ${mode} ${g.kills} / ${g.deaths} / ${g.assists} 查看详情`}
     >
       <span className="result">{label}</span>
-      <Portrait id={id} size={44} square iconOnly />
+      <Portrait id={id} size={48} square iconOnly />
       <span className="rowMode">{mode}</span>
       <strong className="lineScore">
         {g.kills} / <em>{g.deaths}</em> / {g.assists}

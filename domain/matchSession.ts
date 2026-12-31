@@ -1,6 +1,11 @@
 import type { ClientView } from "./identity";
 import type { LocalPlayer } from "./games";
-import type { RecentMatch, HistoryLimit, Scoreboard } from "./history";
+import {
+  isPracticeGame,
+  type RecentMatch,
+  type HistoryLimit,
+  type Scoreboard,
+} from "./history";
 
 type Snapshot = { player: LocalPlayer; games: RecentMatch[]; updated: number };
 // The match-history endpoint may return the previous list for a while after
@@ -157,12 +162,15 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
   if (state.revision !== event.revision) return state;
   if (event.type === "failed")
     return { ...state, status: "error", postGame: afterRead(state.postGame) };
-  const newest = event.games[0]?.started ?? 0;
+  // Older helpers may still return queue 3140. Filter before merging,
+  // so neither the retained snapshot nor preference samples include it.
+  const incoming = event.games.filter((game) => !isPracticeGame(game));
+  const newest = incoming[0]?.started ?? 0;
   const stale = newest < (state.snapshot?.games[0]?.started ?? 0);
   // Retain already loaded rows only within this login. A new epoch always
   // starts empty, including when signing back into the same account.
   const merged = new Map(state.snapshot?.games.map((g) => [g.started, g]));
-  for (const game of event.games) {
+  for (const game of incoming) {
     const saved = merged.get(game.started);
     const board = saved?.champion === game.champion && saved.scoreboard;
     merged.set(

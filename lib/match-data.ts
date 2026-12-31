@@ -1,7 +1,11 @@
 import { loadout, questLane } from "./equipment";
 import { z } from "zod";
 import type { Role } from "../domain/champions";
-import type { ScoreRow, Scoreboard } from "../domain/history";
+import {
+  isPracticeGame,
+  type ScoreRow,
+  type Scoreboard,
+} from "../domain/history";
 import { primaryIcons, secondaryIcons, type RuneChoice } from "../domain/runes";
 import { parseQuery } from "../domain/lookup";
 
@@ -167,6 +171,7 @@ function identity(person: Fields) {
 
 // Map LCU identities by participantId. Never return platform IDs, tokens or arbitrary source fields.
 export function scoreboard(raw: unknown): Scoreboard | undefined {
+  if (isPracticeGame(raw)) return;
   const game = fields(raw);
   const participants = game.participants;
   if (!Array.isArray(participants) || participants.length !== 10) return;

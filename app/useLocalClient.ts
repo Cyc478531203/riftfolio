@@ -14,6 +14,7 @@ import {
 } from "@/domain/matchSession";
 import {
   detailPath,
+  isPracticeGame,
   type RecentMatch,
   type HistoryLimit,
   type Scoreboard,
@@ -395,7 +396,11 @@ export function useLocalClient() {
       }
     }
     data.games = [
-      ...new Map(data.games.map((game) => [game.started, game])).values(),
+      ...new Map(
+        data.games
+          .filter((game) => !isPracticeGame(game))
+          .map((game) => [game.started, game]),
+      ).values(),
     ]
       .sort((a, b) => b.started - a.started)
       .slice(0, limit);

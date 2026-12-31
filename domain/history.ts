@@ -7,6 +7,18 @@ export function isHistoryLimit(value: unknown): value is HistoryLimit {
   return value === 20 || value === 50 || value === 100;
 }
 
+// The local Practice Tool can report CUSTOM_GAME with isCustomGame=false.
+// Match the queue or the mode, never infer practice from duration or team size.
+export function isPracticeGame(raw: unknown) {
+  if (!raw || typeof raw !== "object") return false;
+  const { queueId, queue, gameMode } = raw as Record<string, unknown>;
+  return (
+    queueId === 3140 ||
+    queue === 3140 ||
+    (typeof gameMode === "string" && /^PRACTICE_?TOOL$/i.test(gameMode.trim()))
+  );
+}
+
 export type ScoreRow = RuneChoice & {
   side: "blue" | "red";
   champion: number;
