@@ -1,4 +1,4 @@
-import type { Ranked } from "./rank";
+import type { Ranked, RankedQueues } from "./rank";
 import { hero, pools, roles, type Role } from "./champions";
 
 export const players = [
@@ -52,6 +52,7 @@ export type LocalPlayer = {
   profileIconId: number | null;
   avatar: string | null;
   ranked?: Ranked | null;
+  ranks?: RankedQueues;
 };
 export type Player = DemoPlayer | LocalPlayer;
 export function isLocalPlayer(p: Player): p is LocalPlayer {

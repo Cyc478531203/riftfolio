@@ -186,7 +186,8 @@ export type ClientRoute =
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
   | `/lol-summoner/v1/summoners-by-puuid-cached/${string}`
-  | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=0&endIndex=20`
+  | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=${number}&endIndex=${number}`
+  | `/lol-match-history/v1/games/${number}`
   | "/lol-summoner/v1/current-summoner"
   | `/lol-game-data/assets/v1/profile-icons/${number}.jpg`;
 export function readClient(
@@ -206,7 +207,8 @@ export function readClient(
     !/^\/lol-summoner\/v1\/summoners-by-puuid-cached\/[a-zA-Z0-9_-]{20,128}$/.test(
       path,
     ) &&
-    !/^\/lol-match-history\/v1\/products\/lol\/[a-zA-Z0-9_-]{20,128}\/matches\?begIndex=0&endIndex=20$/.test(
+    !/^\/lol-match-history\/v1\/games\/[1-9]\d{0,15}$/.test(path) &&
+    !/^\/lol-match-history\/v1\/products\/lol\/(?:current-summoner|[a-zA-Z0-9_-]{20,128})\/matches\?begIndex=(?:0&endIndex=20|20&endIndex=40|40&endIndex=60|60&endIndex=80|80&endIndex=100)$/.test(
       path,
     ) &&
     !/^\/lol-game-data\/assets\/v1\/profile-icons\/\d+\.jpg$/.test(path)
@@ -222,7 +224,9 @@ export function readClient(
         auth: "riot:" + session.password,
         agent: false,
         rejectUnauthorized: true,
-        signal: AbortSignal.timeout(2300),
+        signal: AbortSignal.timeout(
+          path.startsWith("/lol-match-history/") ? 4800 : 2300,
+        ),
       },
       (res) => {
         if (res.statusCode !== 200) {
@@ -241,7 +245,13 @@ export function readClient(
         res.on("error", reject);
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
-          if (size > 512 * 1024) res.destroy(Error("Response too large"));
+          if (
+            size >
+            (path.startsWith("/lol-match-history/")
+              ? 2 * 1024 * 1024
+              : 512 * 1024)
+          )
+            res.destroy(Error("Response too large"));
           else chunks.push(chunk);
         });
         res.on("end", () => resolve(Buffer.concat(chunks)));

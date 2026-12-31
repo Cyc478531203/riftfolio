@@ -1,4 +1,6 @@
+import { useState } from "react";
 import {
+  ChevronRight,
   BookOpen,
   Search,
   Monitor,
@@ -9,7 +11,15 @@ import {
 import { hero } from "@/domain/champions";
 import championIds from "@/domain/championIds.json";
 import { type ClientView } from "@/domain/identity";
-import type { RecentMatch } from "@/domain/history";
+import {
+  historyStats,
+  historyLimits,
+  type RecentMatch,
+  type HistoryLimit,
+} from "@/domain/history";
+import { RunePair } from "./RunePair";
+import { items } from "@/domain/games";
+import { MatchBoard, type MatchNavigation } from "./Scoreboard";
 import type { MatchSession } from "@/domain/matchSession";
 import { useWorkspace } from "./context";
 import { messages } from "./PlayerPicker";
@@ -108,13 +118,17 @@ const ids: Record<number, string> = championIds;
 export function ClientMatches({
   session,
   refresh,
-}: {
+  changeLimit,
+  ...navigation
+}: MatchNavigation & {
+  changeLimit: (limit: HistoryLimit) => void;
   session: MatchSession;
   refresh: () => void;
 }) {
   const { snapshot, status, client } = session;
 
   const retained = client.state !== "connected";
+  const oldHelper = client.state === "connected" && client.historyVersion !== 2;
   const updated =
     snapshot &&
     new Date(snapshot.updated).toLocaleTimeString("zh-CN", {
@@ -124,6 +138,9 @@ export function ClientMatches({
     });
   return (
     <MatchList
+      {...navigation}
+      limit={session.limit ?? 20}
+      changeLimit={retained || oldHelper ? undefined : changeLimit}
       result={snapshot?.games}
       loading={status === "loading"}
       refresh={retained ? undefined : refresh}
@@ -151,6 +168,14 @@ export function ClientMatches({
           )}
         </div>
       )}
+      {oldHelper && (
+        <p role="status">
+          请重启折跃助手并重新连接，使用双段位、扩展场次和十人详情。
+        </p>
+      )}
+      {session.partial && (
+        <p role="status">数据源未返回更多可用战绩，已去除重复场次。</p>
+      )}
       {retained && snapshot && (
         <p className="snapshotNotice" role="status">
           上次登录 · {updated}{" "}
@@ -167,67 +192,193 @@ export function ClientMatches({
   );
 }
 
+function Summary({ games }: { games: RecentMatch[] }) {
+  const stats = historyStats(games);
+  return (
+    <div className="historyOverview">
+      <div>
+        <small>胜率</small>
+        <strong>{stats.rate}</strong>
+        <span>
+          {stats.wins} 胜 · {stats.losses} 负
+          {stats.remakes > 0 && " · " + stats.remakes + " 重开"}
+        </span>
+      </div>
+      <div title="总击杀 ÷ 总死亡，不计重开">
+        <small>KD</small>
+        <strong>{stats.kd}</strong>
+        <span>击杀 / 死亡</span>
+      </div>
+      <div>
+        <small>主玩位置</small>
+        {stats.lanes.length ? (
+          stats.lanes.map(([role, n]) => (
+            <span className="topLane" key={role}>
+              <b>{role}</b>
+              {n} 场
+            </span>
+          ))
+        ) : (
+          <span>暂无分路数据</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
+  const id = ids[g.champion];
+  const label = g.remake ? "重开" : g.win ? "胜利" : "失败";
+  const name = hero[id]?.name || "英雄 #" + g.champion;
+  return (
+    <div
+      className={"localGame " + (g.remake ? "remake" : g.win ? "win" : "loss")}
+    >
+      <span className="result">{label}</span>
+      <span className="rowIdentity">
+        {hero[id] && <Portrait id={id} size={46} square />}
+        <span>
+          <b>{name}</b>
+          <small>
+            {queues[g.queue] || "队列 " + g.queue}
+            {g.lane ? " · " + g.lane : ""}
+          </small>
+        </span>
+      </span>
+      <span className="rowPerformance">
+        <strong className="lineScore">
+          {g.kills} / <em>{g.deaths}</em> / {g.assists}
+        </strong>
+        <small>击杀 / 死亡 / 助攻</small>
+      </span>
+      <span className="rowBuild">
+        <RunePair keystone={g.keystone} secondaryStyle={g.secondaryStyle} />
+        {(g.items ?? []).map((item, i) => (
+          <span
+            key={i}
+            className="rowItem"
+            title={items[item] ?? "装备 #" + item}
+          >
+            <img
+              loading="lazy"
+              alt={items[item] ?? "装备 #" + item}
+              referrerPolicy="no-referrer"
+              src={
+                "https://game.gtimg.cn/images/lol/act/img/item/" + item + ".png"
+              }
+              onError={(e) => (e.currentTarget.hidden = true)}
+            />
+          </span>
+        ))}
+      </span>
+      <button
+        className="rowExpand"
+        onClick={open}
+        aria-haspopup="dialog"
+        aria-label={
+          label +
+          " " +
+          name +
+          " " +
+          g.kills +
+          " / " +
+          g.deaths +
+          " / " +
+          g.assists +
+          " 查看详情"
+        }
+      >
+        <span>详情</span>
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
+}
+
 export function MatchList({
   result,
   loading,
   refresh,
   children,
-}: {
+  limit,
+  changeLimit,
+  ...navigation
+}: MatchNavigation & {
   result?: RecentMatch[];
   loading: boolean;
   refresh?: () => void;
   children?: React.ReactNode;
+  limit: HistoryLimit;
+  changeLimit?: (limit: HistoryLimit) => void;
 }) {
-  const wins = result?.filter((g) => g.win).length || 0;
+  const [selected, setSelected] = useState<RecentMatch | null>(null);
+  const [offlineLimit, setOfflineLimit] = useState<HistoryLimit>(limit);
+  const count = changeLimit ? limit : offlineLimit;
+  const games = result?.slice(0, count);
   return (
     <section className="panel clientMatches">
       <header>
-        <h2>近期战绩 {result && <small>{result.length} 场</small>}</h2>
-        {refresh && (
-          <button className="plain" disabled={loading} onClick={refresh}>
-            <RefreshCw size={15} className={loading ? "spin" : ""} /> 更新战绩
-          </button>
-        )}
+        <h2>近期战绩 {games && <small>{games.length} 场</small>}</h2>
+        <div className="historyControls">
+          <div className="historyLimit" role="group" aria-label="战绩场次">
+            {historyLimits.map((n) => (
+              <button
+                key={n}
+                aria-pressed={n === count}
+                disabled={loading || (!changeLimit && n > limit)}
+                onClick={() => {
+                  if (n !== count) (changeLimit ?? setOfflineLimit)(n);
+                }}
+              >
+                {n} 场
+              </button>
+            ))}
+          </div>
+          {refresh && (
+            <button
+              className="plain"
+              aria-label="更新战绩"
+              disabled={loading}
+              onClick={() => refresh()}
+            >
+              <RefreshCw size={15} className={loading ? "spin" : ""} />
+              更新战绩
+            </button>
+          )}
+        </div>
       </header>
       {children}
-      {!!result?.length && (
-        <p className="matchScore">
-          {wins} 胜 · {result.length - wins} 负　胜率{" "}
-          {Math.round((wins / result.length) * 100)}%
-        </p>
-      )}
-      {result ? (
-        result.length === 0 ? (
-          <p>暂无可展示的近期对局。</p>
-        ) : (
-          result.map((g, i) => {
-            const id = ids[g.champion];
-            return (
-              <div
-                key={g.started + "-" + i}
-                className={"localGame " + (g.win ? "win" : "loss")}
-              >
-                <strong className="result">{g.win ? "胜利" : "失败"}</strong>
-                <span>
-                  {id && <Portrait id={id} size={34} />}
-                  {hero[id]?.name || "英雄 #" + g.champion}
-                </span>
-                <strong>
-                  {g.kills} / {g.deaths} / {g.assists}
-                </strong>
-                <small>{queues[g.queue] || "队列 " + g.queue}</small>
-                <small>
-                  {Math.floor(g.seconds / 60)}:
-                  {String(g.seconds % 60).padStart(2, "0")}
-                </small>
-                <small>{new Date(g.started).toLocaleDateString("zh-CN")}</small>
-              </div>
-            );
-          })
-        )
+      {games?.length ? (
+        <>
+          <Summary games={games} />
+          <div className="historyLegend">
+            <span>
+              {loading
+                ? "正在更新…"
+                : games.length < count
+                  ? "已加载 " + games.length + " / " + count + " 场"
+                  : "近 " + count + " 场"}
+            </span>
+            <span>重开不计入统计 · 未知位置不计入分路</span>
+          </div>
+          <div className="historyRows">
+            {games.map((g) => (
+              <GameRow key={g.started} game={g} open={() => setSelected(g)} />
+            ))}
+          </div>
+        </>
       ) : loading ? (
-        <p role="status">正在读取本机近期对局…</p>
+        <p role="status">正在读取近期对局…</p>
+      ) : result ? (
+        <p>暂无可展示的近期对局。</p>
       ) : null}
+      {selected && (
+        <MatchBoard
+          game={selected}
+          {...navigation}
+          close={() => setSelected(null)}
+        />
+      )}
     </section>
   );
 }

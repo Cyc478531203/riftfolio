@@ -1,6 +1,6 @@
 import type { ClientView } from "./identity";
 import type { LocalPlayer } from "./games";
-import type { RecentMatch } from "./history";
+import type { RecentMatch, HistoryLimit, Scoreboard } from "./history";
 
 type Snapshot = { player: LocalPlayer; games: RecentMatch[]; updated: number };
 // The match-history endpoint may return the previous list for a while after
@@ -10,6 +10,8 @@ const settlementDelays = [0, 5000, 10000, 20000, 30000];
 export type MatchSession = {
   client: ClientView;
   revision: number;
+  limit?: HistoryLimit;
+  partial?: boolean;
   status: "idle" | "loading" | "ready" | "error";
   snapshot?: Snapshot;
   postGame?: PostGame;
@@ -22,7 +24,15 @@ export const initialSession: MatchSession = {
 type Event =
   | { type: "client"; client: ClientView }
   | { type: "refresh" }
-  | { type: "loaded"; revision: number; games: RecentMatch[]; now: number }
+  | { type: "details"; game: RecentMatch; board: Scoreboard; epoch: string }
+  | { type: "limit"; limit: HistoryLimit }
+  | {
+      type: "loaded";
+      revision: number;
+      games: RecentMatch[];
+      now: number;
+      partial?: boolean;
+    }
   | { type: "failed"; revision: number }
   | { type: "exit" };
 
@@ -103,6 +113,8 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
       client,
       revision: state.revision + Number(prev.state === "connected"),
       status: "idle",
+      limit: state.limit,
+      partial: state.partial,
       snapshot:
         client.state === "browser" || client.state === "checking"
           ? undefined
@@ -110,6 +122,26 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
     };
   }
   if (state.client.state !== "connected") return state;
+  if (event.type === "details") {
+    if (!state.snapshot || event.epoch !== state.client.epoch) return state;
+    const games = state.snapshot.games.map((g) =>
+      g.started === event.game.started && g.champion === event.game.champion
+        ? {
+            ...g,
+            scoreboard: event.board,
+            ...(event.board.remake ? { remake: true } : {}),
+          }
+        : g,
+    );
+    return { ...state, snapshot: { ...state.snapshot, games } };
+  }
+  if (event.type === "limit")
+    return {
+      ...state,
+      limit: event.limit,
+      revision: state.revision + 1,
+      status: "loading",
+    };
   if (event.type === "refresh")
     return state.status === "loading"
       ? state
@@ -119,15 +151,36 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
     return { ...state, status: "error", postGame: afterRead(state.postGame) };
   const newest = event.games[0]?.started ?? 0;
   const stale = newest < (state.snapshot?.games[0]?.started ?? 0);
+  // Retain already loaded rows only within this login. A new epoch always
+  // starts empty, including when signing back into the same account.
+  const merged = new Map(state.snapshot?.games.map((g) => [g.started, g]));
+  for (const game of event.games) {
+    const saved = merged.get(game.started);
+    const board = saved?.champion === game.champion && saved.scoreboard;
+    merged.set(
+      game.started,
+      board
+        ? {
+            ...game,
+            scoreboard: board,
+            ...(board.remake ? { remake: true } : {}),
+          }
+        : game,
+    );
+  }
+  const games = [...merged.values()]
+    .sort((a, b) => b.started - a.started)
+    .slice(0, 100);
   return {
     ...state,
     status: "ready",
+    partial: stale ? state.partial : event.partial,
     postGame: afterRead(state.postGame, newest),
     snapshot: stale
       ? state.snapshot
       : {
           player: state.client.player,
-          games: event.games,
+          games,
           updated: event.now,
         },
   };

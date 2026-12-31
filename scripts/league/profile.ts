@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Activity, ClientStatus } from "../../domain/identity";
 import type { LocalPlayer } from "../../domain/games";
-import { currentRank } from "./rank";
+import { currentRanks, preferredRank } from "./rank";
 import {
   rankRoute,
   phaseRoute,
@@ -94,7 +94,7 @@ export function createProfileReader(
         port: number;
         sessionId: string;
         epoch: string;
-        ranked?: LocalPlayer["ranked"];
+        ranks?: LocalPlayer["ranks"];
         nextRank: number;
         activity?: Activity;
       }
@@ -154,16 +154,20 @@ export function createProfileReader(
           (last.activity === "playing" || last.activity === "settling"))
       ) {
         const raw = await read(session, ca, rankRoute).catch(() => null);
-        last.ranked = currentRank(raw, info.puuid);
+        last.ranks = currentRanks(raw, info.puuid);
         last.nextRank =
-          Date.now() + (last.ranked === undefined ? 30000 : 300000);
+          Date.now() + (last.ranks === undefined ? 30000 : 300000);
       }
       last.activity = activity;
-      if (last.ranked !== undefined) player.ranked = last.ranked;
+      if (last.ranks) {
+        player.ranks = last.ranks;
+        player.ranked = preferredRank(last.ranks);
+      }
       return {
         state: "connected",
         player,
         epoch: last.epoch,
+        historyVersion: 2,
         activity,
       };
     } catch (error) {

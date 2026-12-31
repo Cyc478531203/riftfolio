@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { recordProfileState } from "../logs/local";
 import type { Plugin } from "vite";
 import { lookupPath } from "../../domain/lookup";
+import { detailPath, isHistoryLimit } from "../../domain/history";
+import { createDetailReader } from "./detail";
 import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
 import { profilePath, historyPath } from "../../domain/identity";
@@ -14,6 +16,7 @@ export function localOnly(req: IncomingMessage) {
     req.method === "GET" &&
     (req.url === profilePath ||
       req.url === historyPath ||
+      req.url === detailPath ||
       req.url === lookupPath) &&
     headers.host === host &&
     socket.remoteAddress === "127.0.0.1" &&
@@ -27,10 +30,15 @@ export function localReads(
   read = createProfileReader(),
   history = createHistoryReader(),
   lookup = createLookupReader(),
+  detail = createDetailReader(),
 ) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    if (req.url === historyPath || req.url === lookupPath) {
+    if (
+      req.url === historyPath ||
+      req.url === lookupPath ||
+      req.url === detailPath
+    ) {
       const expected = req.headers["x-rift-account"];
       if (
         typeof expected !== "string" ||
@@ -39,7 +47,12 @@ export function localReads(
         res.writeHead(401).end();
         return;
       }
-      if (req.url === lookupPath) {
+      const limit = Number(req.headers["x-rift-count"] ?? 20);
+      if (!isHistoryLimit(limit)) {
+        res.writeHead(400).end();
+        return;
+      }
+      if (req.url === lookupPath || req.url === detailPath) {
         const input = req.headers["x-rift-search"];
         let query: unknown;
         try {
@@ -48,18 +61,21 @@ export function localReads(
         } catch {
           /* handled as invalid input */
         }
-        const result = await lookup(expected, query);
+        const result =
+          req.url === detailPath
+            ? await detail(expected, query)
+            : await lookup(expected, query, limit);
         res
           .writeHead(result.status)
           .end(result.status === 200 ? JSON.stringify(result.data) : undefined);
         return;
       }
-      const result = await history(expected);
+      const result = await history(expected, limit);
       if (result.status !== 200) {
         res.writeHead(result.status).end();
         return;
       }
-      res.end(JSON.stringify({ games: result.games }));
+      res.end(JSON.stringify({ games: result.games, partial: result.partial }));
       return;
     }
     const result = await read();

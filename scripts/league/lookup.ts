@@ -4,16 +4,24 @@ import {
   type Query,
   type SearchResponse,
 } from "../../domain/lookup";
+import type { HistoryLimit } from "../../domain/history";
 import { publicProfile, imageUrl } from "./profile";
-import { recentMatches, withAccount, type LocalRead } from "./history";
+import { readPages, withAccount, type LocalRead } from "./history";
 import { sessionReader, riotRoot, readClient } from "./client";
 
 // Only an exact Riot ID submitted by the user can start a lookup.
 // A PUUID for subsequent reads must come from this client's own response.
-async function publicGames(
+export async function resolvePublic(
   read: LocalRead,
   query: Query,
-): Promise<SearchResponse> {
+): Promise<
+  | {
+      status: 200;
+      id: string;
+      player: NonNullable<ReturnType<typeof publicProfile>>;
+    }
+  | { status: 403 | 404 | 502 }
+> {
   const raw = await read(
     `/lol-summoner/v1/alias/lookup?gameName=${encodeURIComponent(query.name)}&tagLine=${query.tag}`,
   );
@@ -35,12 +43,19 @@ async function publicGames(
   if (profile.privacy !== "PUBLIC") return { status: 403 };
   const player = publicProfile(profile);
   if (!player || !sameID(query, player)) return { status: 404 };
-  const matches = await read(
-    `/lol-match-history/v1/products/lol/${id}/matches?begIndex=0&endIndex=20`,
-  );
-  const games =
-    matches && recentMatches(JSON.parse(matches.toString("utf8")), id);
-  if (!games) return { status: 502 };
+  return { status: 200, id, player };
+}
+
+async function publicGames(
+  read: LocalRead,
+  query: Query,
+  limit: HistoryLimit,
+): Promise<SearchResponse> {
+  const result = await resolvePublic(read, query);
+  if (result.status !== 200) return result;
+  const { player, id } = result;
+  const page = await readPages(read, limit, id);
+  if (!page) return { status: 502 };
   if (player.profileIconId !== null) {
     player.avatar = imageUrl(
       await read(
@@ -48,7 +63,7 @@ async function publicGames(
       ).catch(() => null),
     );
   }
-  return { status: 200, data: { player, games } };
+  return { status: 200, data: { player, ...page } };
 }
 
 export function createLookupReader(
@@ -56,11 +71,15 @@ export function createLookupReader(
   root = riotRoot,
   read = readClient,
 ) {
-  return async (expected: string, input: unknown): Promise<SearchResponse> => {
+  return async (
+    expected: string,
+    input: unknown,
+    limit: HistoryLimit = 20,
+  ): Promise<SearchResponse> => {
     const query = parseQuery(input);
     if (query?.region !== "local") return { status: 400 };
     return withAccount(
-      (get) => publicGames(get, query),
+      (get) => publicGames(get, query, limit),
       discover,
       root,
       read,

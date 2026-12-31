@@ -1,15 +1,15 @@
-import { isTier, type Ranked } from "../../domain/rank";
+import { isTier, type Ranked, type RankedQueues } from "../../domain/rank";
 
 // undefined = unavailable, null = the client explicitly reported no current rank.
-export function currentRank(
+export function currentRanks(
   raw: Buffer | null,
   puuid?: string,
-): Ranked | null | undefined {
+): RankedQueues | undefined {
   if (!raw) return;
   try {
     const data = JSON.parse(raw.toString("utf8"));
     if (data?.puuid && data.puuid !== puuid) return;
-    let unranked = false;
+    const ranks: RankedQueues = {};
     for (const type of ["RANKED_SOLO_5x5", "RANKED_FLEX_SR"]) {
       const q =
         data?.queueMap?.[type] ??
@@ -19,10 +19,11 @@ export function currentRank(
             )
           : undefined);
       if (!q) continue;
+      const key = type === "RANKED_SOLO_5x5" ? "solo" : "flex";
       if (q.tier === "UNRANKED" || q.tier === "" || q.tier === "NONE")
-        unranked = true;
+        ranks[key] = null;
       if (!isTier(q.tier)) continue;
-      return {
+      ranks[key] = {
         queue: type === "RANKED_SOLO_5x5" ? "单双排" : "灵活组排",
         tier: q.tier,
         division:
@@ -36,8 +37,16 @@ export function currentRank(
             : null,
       };
     }
-    if (unranked) return null;
+    if (Object.keys(ranks).length) return ranks;
   } catch {
     return;
   }
+}
+export function preferredRank(ranks?: RankedQueues): Ranked | null | undefined {
+  return (
+    ranks?.solo ?? ranks?.flex ?? (ranks?.solo === null ? null : undefined)
+  );
+}
+export function currentRank(raw: Buffer | null, puuid?: string) {
+  return preferredRank(currentRanks(raw, puuid));
 }

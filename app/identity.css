@@ -232,22 +232,10 @@
   background: var(--hover);
   border-color: #3a665e;
 }
-.localGame {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1fr 2.3fr 1.9fr 1.5fr 1fr 1.3fr;
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  gap: 10px;
-}
-.localGame span,
 .clientMatches .plain {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.localGame small:last-child {
-  text-align: right;
 }
 @media (max-width: 760px) {
   .openTools {
@@ -259,17 +247,6 @@
   }
   .lockedMatches:before {
     background: #07111bc9;
-  }
-  .localGame {
-    grid-template-columns: minmax(54px, auto) 1fr auto;
-    font-size: 0.88rem;
-  }
-  .localGame small {
-    white-space: nowrap;
-    font-size: 0.73rem;
-  }
-  .localGame span {
-    gap: 5px;
   }
 }
 .clientMatches .snapshotNotice {
@@ -308,8 +285,7 @@
   flex: 1;
   min-width: 145px;
 }
-.pairForm code,
-.clientMatches .matchScore {
+.pairForm code {
   color: var(--mint);
 }
 .dialogBody .queryHint,

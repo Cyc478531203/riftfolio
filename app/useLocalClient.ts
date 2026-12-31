@@ -5,7 +5,12 @@ import {
   matchSession,
   nextHistoryDelay,
 } from "@/domain/matchSession";
-import type { RecentMatch } from "@/domain/history";
+import {
+  detailPath,
+  type RecentMatch,
+  type HistoryLimit,
+  type Scoreboard,
+} from "@/domain/history";
 
 import {
   companionURL,
@@ -19,6 +24,7 @@ import {
 
 declare const __RIFT_STANDALONE__: boolean;
 declare const __LOCAL_LEAGUE__: boolean;
+class IncompletePage extends Error {}
 function localRequest(
   link: string,
   path: string,
@@ -36,7 +42,10 @@ function localRequest(
     referrerPolicy: "no-referrer",
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(path === profilePath ? 15000 : 30000),
+    ]),
   });
 }
 
@@ -121,8 +130,9 @@ export function useLocalClient() {
       window.removeEventListener("pageshow", resume);
     };
   }, [link]);
-  const { client, revision } = session;
+  const { client, revision, limit = 20 } = session;
   const id = client.state === "connected" ? client.player.id : null;
+  const epoch = client.state === "connected" ? client.epoch : null;
   const delay = nextHistoryDelay(session);
   useEffect(() => {
     if (delay === null) return;
@@ -136,22 +146,32 @@ export function useLocalClient() {
       try {
         const res = await localRequest(link, historyPath, request.signal, {
           "X-Rift-Account": account,
+          ...(limit === 20 ? {} : { "X-Rift-Count": String(limit) }),
         });
         if (!res.ok) {
           if (res.status === 401 && !request.signal.aborted) retry();
           throw Error();
         }
-        const { games } = (await res.json()) as { games: RecentMatch[] };
+        const { games, partial } = (await res.json()) as {
+          games: RecentMatch[];
+          partial?: boolean;
+        };
         if (!Array.isArray(games)) throw Error();
         if (!request.signal.aborted)
-          dispatch({ type: "loaded", revision, games, now: Date.now() });
+          dispatch({
+            type: "loaded",
+            revision,
+            games,
+            partial,
+            now: Date.now(),
+          });
       } catch {
         if (!request.signal.aborted) dispatch({ type: "failed", revision });
       }
     }
     void load(id);
     return () => request.abort();
-  }, [id, revision, retry, link]);
+  }, [id, revision, retry, link, limit]);
   const canPair =
     client.state === "browser" &&
     __RIFT_STANDALONE__ &&
@@ -170,7 +190,49 @@ export function useLocalClient() {
       return "未连接到助手。请确认助手已启动、网址一致，且浏览器允许访问本地网络。";
     }
   }
-  async function lookup(query: Query, signal: AbortSignal): Promise<Lookup> {
+  const loadDetail = useCallback(
+    async (
+      game: RecentMatch,
+      query: Query | undefined,
+      signal: AbortSignal,
+    ): Promise<Scoreboard> => {
+      if (game.scoreboard) return game.scoreboard;
+      if (query && query.region !== "local")
+        throw Error("此大区的数据源未提供本场的十人详情。");
+      if (!id || (!link && !__LOCAL_LEAGUE__))
+        throw Error("重新登录并连接客户端后可加载对局详情。");
+      const { started, champion, page } = game;
+      const response = await localRequest(link, detailPath, signal, {
+        "X-Rift-Account": id,
+        "X-Rift-Search": encodeURIComponent(
+          JSON.stringify({ started, champion, page, query }),
+        ),
+      });
+      if (response.status === 401) {
+        retry();
+        throw Error("本机账号已变化，请刷新战绩。");
+      }
+      if (response.status === 404)
+        throw Error("未找到本场详情，请刷新战绩后重试。");
+      if (response.status === 403)
+        throw Error("详情未公开，或当前助手版本过旧。");
+      if (!response.ok) throw Error("当前无法读取本场的完整十人详情。");
+      const data = (await response.json()) as Scoreboard;
+      if (!Array.isArray(data?.players) || data.players.length !== 10)
+        throw Error("本场未提供完整的十人数据。");
+      if (!query && epoch && !signal.aborted)
+        dispatch({ type: "details", game, board: data, epoch });
+      return data;
+    },
+    [id, link, retry, epoch],
+  );
+
+  async function lookupPage(
+    query: Query,
+    signal: AbortSignal,
+    limit: HistoryLimit,
+    offset: number,
+  ): Promise<Lookup> {
     let res: Response;
     if (query.region === "local") {
       if (!id || (!link && !__LOCAL_LEAGUE__))
@@ -178,12 +240,13 @@ export function useLocalClient() {
       res = await localRequest(link, lookupPath, signal, {
         "X-Rift-Account": id,
         "X-Rift-Search": encodeURIComponent(JSON.stringify(query)),
+        ...(limit === 20 ? {} : { "X-Rift-Count": String(limit) }),
       });
     } else {
       res = await fetch("/api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(query),
+        body: JSON.stringify({ ...query, limit, offset }),
         mode: "same-origin",
         cache: "no-store",
         credentials: "omit",
@@ -205,9 +268,11 @@ export function useLocalClient() {
               ? "本机客户端暂时无法读取该玩家。"
               : "该大区尚未配置 Riot 数据服务。",
       };
-      throw Error(
-        reasons[res.status] || "暂时无法读取这个大区的战绩，请稍后重试。",
-      );
+      const message =
+        reasons[res.status] || "暂时无法读取这个大区的战绩，请稍后重试。";
+      if (offset > 0 && [429, 502, 503, 504].includes(res.status))
+        return Promise.reject(new IncompletePage(message));
+      throw Error(message);
     }
     const data = (await res.json()) as Lookup;
     if (
@@ -218,7 +283,36 @@ export function useLocalClient() {
       throw Error("返回的战绩与查询不符。");
     return data;
   }
+  async function lookup(
+    query: Query,
+    signal: AbortSignal,
+    limit: HistoryLimit = 20,
+  ): Promise<Lookup> {
+    const data = await lookupPage(query, signal, limit, 0);
+    let more = data.more;
+    for (let offset = 20; more && offset < limit; offset += 20) {
+      try {
+        const page = await lookupPage(query, signal, limit, offset);
+        data.games.push(...page.games);
+        data.partial = !!(data.partial || page.partial);
+        more = page.more;
+      } catch (error) {
+        if (signal.aborted || !(error instanceof IncompletePage)) throw error;
+        data.partial = true;
+        break;
+      }
+    }
+    data.games = [
+      ...new Map(data.games.map((game) => [game.started, game])).values(),
+    ]
+      .sort((a, b) => b.started - a.started)
+      .slice(0, limit);
+    return data;
+  }
   return {
+    setHistoryLimit: (limit: HistoryLimit) =>
+      dispatch({ type: "limit", limit }),
+    loadDetail,
     pairing: { canPair, paired: !!link, connect, disconnect },
     lookup,
     client,

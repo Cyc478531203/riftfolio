@@ -7,6 +7,7 @@ export type ClientStatus =
       player: LocalPlayer;
       epoch: string;
       activity?: Activity;
+      historyVersion?: 2;
     }
   | {
       state:

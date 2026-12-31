@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { detailPath } from "../../domain/history";
 import { historyPath, profilePath } from "../../domain/identity";
 import {
   lookupPath,
@@ -14,6 +15,7 @@ const allowedHeaders = [
   "x-rift-link",
   "x-rift-account",
   "x-rift-search",
+  "x-rift-count",
 ];
 export function bridge(code: string, preview: boolean, serve = localReads()) {
   const origin = preview ? previewOrigin : webOrigin;
@@ -32,7 +34,9 @@ export function bridge(code: string, preview: boolean, serve = localReads()) {
         headers.host !== companionHost + ":" + socket.localPort ||
         socket.remoteAddress !== companionHost ||
         headers.origin !== origin ||
-        ![profilePath, historyPath, lookupPath].includes(req.url || "")
+        ![profilePath, historyPath, lookupPath, detailPath].includes(
+          req.url || "",
+        )
       ) {
         res.writeHead(403).end();
         return;

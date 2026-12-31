@@ -21,3 +21,4 @@ export type Ranked = {
 export function isTier(value: unknown): value is Tier {
   return typeof value === "string" && Object.hasOwn(tiers, value);
 }
+export type RankedQueues = { solo?: Ranked | null; flex?: Ranked | null };

@@ -1,7 +1,27 @@
 import type { Role } from "./champions";
+import type { RuneChoice } from "./runes";
 
-// Only the selected player's summary may cross a data source boundary.
-export interface RecentMatch {
+export const historyLimits = [20, 50, 100] as const;
+export type HistoryLimit = (typeof historyLimits)[number];
+export function isHistoryLimit(value: unknown): value is HistoryLimit {
+  return value === 20 || value === 50 || value === 100;
+}
+
+export type ScoreRow = RuneChoice & {
+  side: "blue" | "red";
+  champion: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  win: boolean;
+  name?: string;
+  tag?: string;
+  lane?: Role;
+};
+
+export type Scoreboard = { players: ScoreRow[]; remake: boolean };
+export const detailPath = "/__riftfolio/league/detail";
+export interface RecentMatch extends RuneChoice {
   started: number;
   seconds: number;
   queue: number;
@@ -10,8 +30,36 @@ export interface RecentMatch {
   deaths: number;
   assists: number;
   win: boolean;
-  // Optional, for the current summoner only.
+  remake?: boolean;
+  page?: number;
+  scoreboard?: Scoreboard;
   lane?: Role;
   items?: number[];
-  keystone?: number;
+}
+
+export function historyStats(games: RecentMatch[]) {
+  let kills = 0,
+    deaths = 0,
+    wins = 0,
+    remakes = 0;
+  const lanes = new Map<Role, number>();
+  for (const g of games) {
+    if (g.remake) {
+      remakes++;
+      continue;
+    }
+    if (g.win) wins++;
+    kills += g.kills;
+    deaths += g.deaths;
+    if (g.lane) lanes.set(g.lane, (lanes.get(g.lane) ?? 0) + 1);
+  }
+  const played = games.length - remakes;
+  return {
+    wins,
+    losses: played - wins,
+    remakes,
+    rate: played ? Math.round((wins * 100) / played) + "%" : "—",
+    kd: deaths ? (kills / deaths).toFixed(2) : kills ? "∞" : "—",
+    lanes: [...lanes].sort((a, b) => b[1] - a[1]).slice(0, 2),
+  };
 }

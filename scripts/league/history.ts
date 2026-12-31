@@ -1,9 +1,8 @@
 import { z } from "zod";
-import type { Role } from "../../domain/champions";
-import type { RecentMatch } from "../../domain/history";
+import { laneOf, isRemake, runeChoice } from "../../lib/match-data";
+import type { RecentMatch, HistoryLimit } from "../../domain/history";
 import { publicProfile } from "./profile";
 import {
-  historyRoute,
   type ClientRoute,
   readClient,
   riotRoot,
@@ -13,6 +12,7 @@ import {
 const count = z.number().int().nonnegative().safe();
 const match = z.object({
   gameCreation: count.positive(),
+  gameId: z.unknown(),
   gameDuration: count.positive(),
   queueId: count,
   gameType: z.string().optional(),
@@ -39,6 +39,10 @@ const match = z.object({
           item4: z.unknown(),
           item5: z.unknown(),
           perk0: z.unknown(),
+          perkSubStyle: z.unknown(),
+          perkSubstyle: z.unknown(),
+          perk4: z.unknown(),
+          perk5: z.unknown(),
           win: z.boolean(),
           kills: count,
           deaths: count,
@@ -51,58 +55,21 @@ const match = z.object({
 
 type Participant = z.infer<typeof match>["participants"][number];
 
-function laneOf(self: Participant): Role | undefined {
-  for (const position of [self.teamPosition, self.individualPosition]) {
-    switch (position) {
-      case "TOP":
-        return "上单";
-      case "JUNGLE":
-        return "打野";
-      case "MID":
-      case "MIDDLE":
-        return "中单";
-      case "BOTTOM":
-        return "下路";
-      case "UTILITY":
-      case "SUPPORT":
-        return "辅助";
-    }
-  }
-  const { lane, role } = self.timeline;
-  if (lane === "BOTTOM" || lane === "BOT") {
-    if (role === "DUO_SUPPORT") return "辅助";
-    if (role === "DUO_CARRY") return "下路";
-  }
-  if (lane === "TOP") return "上单";
-  if (lane === "JUNGLE") return "打野";
-  if (lane === "MIDDLE" || lane === "MID") return "中单";
-}
-
-function preferences(self: Participant, queue: number) {
-  if (![400, 420, 430, 440, 490].includes(queue)) return {};
-  const lane = laneOf(self);
-  if (!lane) return {};
+function equipment(self: Participant) {
   const valid = (id: unknown): id is number =>
     typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id < 100000;
-  const { item0, item1, item2, item3, item4, item5, perk0 } = self.stats;
+  const { item0, item1, item2, item3, item4, item5 } = self.stats;
   const items = [item0, item1, item2, item3, item4, item5].filter(valid);
-  return {
-    lane,
-    ...(items.length ? { items } : {}),
-    ...(valid(perk0) ? { keystone: perk0 } : {}),
-  };
+  return items.length ? { items } : {};
 }
 
-export function recentMatches(
-  payload: unknown,
-  publicTarget?: string,
-): RecentMatch[] | null {
+function parsePage(payload: unknown, publicTarget?: string, offset = 0) {
   const page = z
     .object({ games: z.object({ games: z.array(z.unknown()) }) })
     .safeParse(payload);
   if (!page.success) return null;
   const rows = page.data.games.games;
-  const result: RecentMatch[] = [];
+  const result: { game: RecentMatch; id?: number }[] = [];
   let excluded = 0;
   for (const row of rows) {
     // This endpoint returns only the active participant. Never infer who
@@ -129,24 +96,87 @@ export function recentMatches(
         continue;
     }
     const self = participants[0];
+    const lane = laneOf(self, queueId);
+    const rawId = parsed.data.gameId;
+    const id =
+      typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId) : rawId;
     result.push({
-      started: gameCreation,
-      seconds: gameDuration,
-      queue: queueId,
-      champion: self.championId,
-      kills: self.stats.kills,
-      deaths: self.stats.deaths,
-      assists: self.stats.assists,
-      win: self.stats.win,
-      ...(!publicTarget && preferences(self, queueId)),
+      id:
+        typeof id === "number" && Number.isSafeInteger(id) && id > 0
+          ? id
+          : undefined,
+      game: {
+        ...(offset ? { page: offset } : {}),
+        ...(isRemake(row) ? { remake: true } : {}),
+        ...(lane ? { lane } : {}),
+        started: gameCreation,
+        seconds: gameDuration,
+        queue: queueId,
+        champion: self.championId,
+        kills: self.stats.kills,
+        deaths: self.stats.deaths,
+        assists: self.stats.assists,
+        win: self.stats.win,
+        ...runeChoice(self.stats),
+        ...(!publicTarget && lane && equipment(self)),
+      },
     });
   }
   if (rows.length > excluded && !result.length) return null;
-  return result.sort((a, b) => b.started - a.started).slice(0, 20);
+  // Clients can include the end index (21 entries). Keep that extra game
+  // until the requested window is full and de-duplicate overlapping pages.
+  return {
+    rows: result.sort((a, b) => b.game.started - a.game.started).slice(0, 100),
+    more: rows.length >= 20,
+  };
+}
+export function recentMatches(payload: unknown, publicTarget?: string) {
+  return (
+    parsePage(payload, publicTarget)
+      ?.rows.slice(0, 20)
+      .map((r) => r.game) ?? null
+  );
+}
+
+export async function readPage(
+  get: LocalRead,
+  offset: number,
+  publicTarget?: string,
+) {
+  const raw = await get(
+    `/lol-match-history/v1/products/lol/${publicTarget ?? "current-summoner"}/matches?begIndex=${offset}&endIndex=${offset + 20}`,
+  );
+  return (
+    raw && parsePage(JSON.parse(raw.toString("utf8")), publicTarget, offset)
+  );
+}
+
+export async function readPages(
+  get: LocalRead,
+  limit: HistoryLimit,
+  publicTarget?: string,
+) {
+  const games = new Map<number, RecentMatch>();
+  for (let offset = 0; offset < limit; offset += 20) {
+    const page = await readPage(get, offset, publicTarget).catch(() => null);
+    if (!page)
+      return offset ? { games: [...games.values()], partial: true } : null;
+    const before = games.size;
+    for (const { game } of page.rows)
+      if (!games.has(game.started)) games.set(game.started, game);
+    if (!page.more || games.size >= limit) break;
+    if (page.rows.length && before === games.size)
+      return { games: [...games.values()], partial: true };
+  }
+  return {
+    games: [...games.values()]
+      .sort((a, b) => b.started - a.started)
+      .slice(0, limit),
+  };
 }
 
 type HistoryResult =
-  | { status: 200; games: RecentMatch[] }
+  | { status: 200; games: RecentMatch[]; partial?: boolean }
   | { status: 401 | 503 };
 export type LocalRead = (route: ClientRoute) => Promise<Buffer | null>;
 export function withAccount<T>(
@@ -192,14 +222,14 @@ export function createHistoryReader(
   root = riotRoot,
   read = readClient,
 ) {
-  return withAccount<HistoryResult>(
-    async (get) => {
-      const raw = await get(historyRoute);
-      const games = raw && recentMatches(JSON.parse(raw.toString("utf8")));
-      return games ? { status: 200, games } : { status: 503 };
-    },
-    discover,
-    root,
-    read,
-  );
+  return (expected: string, limit: HistoryLimit = 20) =>
+    withAccount<HistoryResult>(
+      async (get) => {
+        const result = await readPages(get, limit);
+        return result ? { status: 200, ...result } : { status: 503 };
+      },
+      discover,
+      root,
+      read,
+    )(expected);
 }
