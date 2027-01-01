@@ -188,7 +188,7 @@ test("personal data is lane-specific, ignores trinkets and counts an item once p
   assert.notEqual(noteKey(key), noteKey({ ...key, lane: "辅助" }));
   assert.notEqual(noteKey(key), noteKey({ ...key, opponent: "Ryze" }));
 });
-test("public matches and ARAM show runes without personal equipment or invalid preferences", () => {
+test("only personal history includes builds, independent of lane or queue", () => {
   const other = history([participant], "other")[0];
   assert.equal(other.keystone, 8112);
   assert.equal(other.lane, "辅助");
@@ -199,7 +199,11 @@ test("public matches and ARAM show runes without personal equipment or invalid p
   assert.equal(aram.lane, undefined);
   assert.equal(aram.keystone, 8112);
   assert.equal(summarizePreferences([aram], "Annie", "辅助").games, 0);
-  assert.equal(aram.items, undefined);
+  assert.deepEqual(aram.items, [3020, 3020]);
+  assert.deepEqual(
+    history([{ ...participant, timeline: {} }])[0].items,
+    [3020, 3020],
+  );
   const bad = history([
     {
       ...participant,
@@ -209,4 +213,25 @@ test("public matches and ARAM show runes without personal equipment or invalid p
   assert.equal(bad.keystone, undefined);
   assert.equal(bad.items, undefined);
   assert.equal(bad.assists, 8);
+});
+test("personal rows show the extra role item, omit trinkets and never send items to a public query", () => {
+  const completed = {
+    ...participant,
+    stats: {
+      ...participant.stats,
+      item0: 3031,
+      item1: 3072,
+      item2: 3094,
+      item3: 3036,
+      item4: 3508,
+      item5: 6673,
+      item6: 3363,
+      roleBoundItem: 3006,
+    },
+  };
+  const [row] = history([completed]);
+  assert.deepEqual(row.items, [3031, 3072, 3094, 3036, 3508, 6673, 3006]);
+  assert.equal(row.scoreboard, undefined);
+  assert.equal(history([completed], "other")[0].items, undefined);
+  assert.equal(summarizePreferences([row], "Annie", "辅助").games, 0);
 });

@@ -12,6 +12,7 @@ import {
 import { avg, groupBy, kda, wr, type Game } from "@/domain/games";
 import { hero, type Role } from "@/domain/champions";
 import { useWorkspace } from "./context";
+import { BuildStrip } from "./Equipment";
 import { Line, Modal, PartyBadge, Portrait } from "./ui";
 
 const rating = (m: Game) =>
@@ -285,6 +286,7 @@ export function Recent({
             {game.kills} / {game.deaths} / {game.assists}
             <small>{kda(game).toFixed(2)} KDA</small>
           </span>
+          <BuildStrip items={game.gear} />
           {!full && (
             <span className="laneDelta">
               <span className={game.gold10 >= 0 ? "mint" : "coral"}>

@@ -733,7 +733,6 @@ header,
 }
 .gameRow {
   display: grid;
-  grid-template-columns: 70px 126px 116px 1fr 16px;
   width: 100%;
   gap: 10px;
   align-items: center;
@@ -1209,12 +1208,6 @@ textarea {
   .metrics button {
     padding: 9px;
   }
-  .gameRow {
-    grid-template-columns: 60px 105px 1fr 16px;
-  }
-  .gameMeta {
-    display: none;
-  }
 }
 @media (max-width: 940px) {
   .dashboard {
@@ -1373,9 +1366,6 @@ textarea {
   .twoChoices svg {
     display: none;
   }
-  .gameRow {
-    grid-template-columns: 60px 100px 1fr 14px;
-  }
 }
 @media (max-width: 600px) {
   .wrap {
@@ -1523,19 +1513,6 @@ textarea {
   .poolRow > span:first-child {
     gap: 7px;
   }
-  .gameRow {
-    grid-template-columns: 48px 85px 1fr 16px;
-    gap: 7px;
-    padding: 10px 0;
-  }
-  .gameRow > svg {
-    grid-column: 4;
-    grid-row: 1/3;
-  }
-  .result,
-  .versus {
-    grid-row: 1/3;
-  }
   .result {
     padding-left: 5px;
   }
@@ -1545,9 +1522,6 @@ textarea {
   .versus .portrait {
     max-width: 32px;
     max-height: 32px;
-  }
-  .gameRow > span:nth-child(3) small {
-    display: none;
   }
   .archiveFilters {
     gap: 7px;
@@ -1660,9 +1634,6 @@ textarea {
   }
   .impactRow b {
     grid-column: 1/-1;
-  }
-  .gameRow {
-    grid-template-columns: 59px 81px 1fr 12px;
   }
   .result small {
     white-space: nowrap;

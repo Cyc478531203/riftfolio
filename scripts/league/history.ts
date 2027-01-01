@@ -146,7 +146,7 @@ function parsePage(
         assists: self.stats.assists,
         win: self.stats.win,
         ...runeChoice(self.stats),
-        ...(!publicTarget && lane && equipment(self)),
+        ...(!publicTarget && equipment(self)),
       },
     });
   }
