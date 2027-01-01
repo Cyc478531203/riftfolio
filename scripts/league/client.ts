@@ -189,6 +189,7 @@ export const historyRoute =
   "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20";
 
 export type ClientRoute =
+  | "/entitlements/v1/token"
   | `/lol-ranked/v1/ranked-stats/${string}`
   | typeof rankRoute
   | typeof selectionRoute
@@ -196,6 +197,7 @@ export type ClientRoute =
   | typeof historyRoute
   | `/lol-summoner/v1/alias/lookup?gameName=${string}&tagLine=${string}`
   | `/lol-summoner/v1/summoners-by-puuid-cached/${string}`
+  | `/lol-summoner/v2/summoners/puuid/${string}`
   | `/lol-match-history/v1/products/lol/${string}/matches?begIndex=${number}&endIndex=${number}`
   | `/lol-match-history/v1/games/${number}`
   | "/lol-summoner/v1/current-summoner"
@@ -208,6 +210,7 @@ export function readClient(
   // Only these fixed GET routes can be called. Don't forward request headers or redirects.
   if (
     path !== "/lol-summoner/v1/current-summoner" &&
+    path !== "/entitlements/v1/token" &&
     path !== rankRoute &&
     !/^\/lol-ranked\/v1\/ranked-stats\/[a-zA-Z0-9_-]{20,128}$/.test(path) &&
     path !== selectionRoute &&
@@ -217,6 +220,9 @@ export function readClient(
       path,
     ) &&
     !/^\/lol-summoner\/v1\/summoners-by-puuid-cached\/[a-zA-Z0-9_-]{20,128}$/.test(
+      path,
+    ) &&
+    !/^\/lol-summoner\/v2\/summoners\/puuid\/[a-zA-Z0-9_-]{20,128}$/.test(
       path,
     ) &&
     !/^\/lol-match-history\/v1\/games\/[1-9]\d{0,15}$/.test(path) &&

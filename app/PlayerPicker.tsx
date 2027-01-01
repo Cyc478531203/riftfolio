@@ -22,6 +22,7 @@ import {
 } from "@/domain/lookup";
 import type { useLocalClient } from "./useLocalClient";
 import { Modal, Portrait } from "./ui";
+import { desktop } from "./desktopBridge";
 
 export function PlayerPortrait({
   player,
@@ -64,6 +65,7 @@ function Identity({ player }: { player: Player }) {
 }
 
 export function Finder({
+  inline = false,
   select,
   study,
   close,
@@ -72,6 +74,7 @@ export function Finder({
   show,
   pair,
 }: {
+  inline?: boolean;
   select: (player: Player) => void;
   study: (id: string) => void;
   close: () => void;
@@ -86,6 +89,7 @@ export function Finder({
   const tagField = useRef<HTMLInputElement>(null);
   const [sources, setSources] = useState<{ cn: boolean; riot: boolean }>();
   useEffect(() => {
+    if (desktop) return;
     const request = new AbortController();
     fetch("/api/players", {
       method: "GET",
@@ -109,7 +113,9 @@ export function Finder({
       .catch(() => {});
     return () => request.abort();
   }, []);
-  const [region, setRegion] = useState<Region>(local ? "local" : "cn");
+  const [region, setRegion] = useState<Region>(
+    local || desktop ? "local" : "cn",
+  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -123,7 +129,7 @@ export function Finder({
     region !== "local" && sources && !sources[region === "cn" ? "cn" : "riot"];
   const invalid = !!tag && !/^[0-9a-zA-Z]{1,5}$/.test(tag);
   async function search() {
-    if (busy || unavailable) return;
+    if (busy || unavailable || (desktop && !local)) return;
     const query = parseQuery({ name, tag, region });
     if (!query) {
       setError("请填写玩家名和 # 后的编号。");
@@ -153,7 +159,7 @@ export function Finder({
     local && region === "local" && matchesIdentity(local, name, tag)
       ? [local]
       : [];
-  const heroes = tag ? [] : searchHeroes(name).slice(0, 6);
+  const heroes = tag || inline ? [] : searchHeroes(name).slice(0, 6);
   function changeName(value: string) {
     const identity = splitIdentity(value);
     setName(identity.name);
@@ -162,11 +168,12 @@ export function Finder({
       tagField.current?.focus();
     }
   }
-  return (
-    <Modal title="查找玩家或英雄" close={close}>
+  const onlyHeroes = desktop && !local;
+  const body = (
+    <>
       <form
         onChange={reset}
-        className="searchField identitySearch"
+        className={onlyHeroes ? "searchField" : "searchField identitySearch"}
         onSubmit={(e) => {
           e.preventDefault();
           if (!tag && heroes.length) study(heroes[0].id);
@@ -183,37 +190,51 @@ export function Finder({
         </button>
         <input
           ref={nameField}
-          aria-label="玩家名或英雄名"
-          placeholder="玩家名或英雄名、拼音"
-          autoFocus
+          aria-label={
+            inline ? "召唤师名称" : onlyHeroes ? "英雄名" : "玩家名或英雄名"
+          }
+          placeholder={
+            inline
+              ? "输入名字或粘贴完整 ID"
+              : onlyHeroes
+                ? "输入英雄名或拼音"
+                : "玩家名或英雄名、拼音"
+          }
+          autoFocus={!inline}
           autoComplete="off"
           value={name}
-          onChange={(e) => changeName(e.target.value)}
+          onChange={(e) =>
+            onlyHeroes ? setName(e.target.value) : changeName(e.target.value)
+          }
         />
-        <span className="hash" aria-hidden="true">
-          #
-        </span>
-        <input
-          ref={tagField}
-          className="tagField"
-          aria-label="玩家编号"
-          placeholder="编号"
-          autoComplete="off"
-          value={tag}
-          aria-invalid={invalid}
-          onChange={(e) => {
-            const value = e.target.value.trim().normalize("NFKC");
-            if (value.includes("#") && !value.startsWith("#"))
-              changeName(value);
-            else setTag(value.replace(/^#/, ""));
-          }}
-          onKeyDown={(e) => {
-            if (!tag && e.key === "Backspace") {
-              e.preventDefault();
-              nameField.current?.focus();
-            }
-          }}
-        />
+        {!onlyHeroes && (
+          <>
+            <span className="hash" aria-hidden="true">
+              #
+            </span>
+            <input
+              ref={tagField}
+              className="tagField"
+              aria-label={inline ? "召唤师编号" : "玩家编号"}
+              placeholder="编号"
+              autoComplete="off"
+              value={tag}
+              aria-invalid={invalid}
+              onChange={(e) => {
+                const value = e.target.value.trim().normalize("NFKC");
+                if (value.includes("#") && !value.startsWith("#"))
+                  changeName(value);
+                else setTag(value.replace(/^#/, ""));
+              }}
+              onKeyDown={(e) => {
+                if (!tag && e.key === "Backspace") {
+                  e.preventDefault();
+                  nameField.current?.focus();
+                }
+              }}
+            />
+          </>
+        )}
         {(name || tag) && (
           <button
             type="button"
@@ -230,79 +251,87 @@ export function Finder({
           </button>
         )}
       </form>
-      <div className="lookupActions queryOptions">
-        <label>
-          大区
-          <select
-            aria-label="战绩大区"
-            value={region}
-            onChange={(e) => {
-              reset();
-              setRegion(e.target.value as Region);
-            }}
-          >
-            {Object.entries(regions)
-              .filter(([key]) => key !== "local" || local)
-              .map(([key, title]) => (
-                <option key={key} value={key}>
-                  {title}
-                </option>
-              ))}
-          </select>
-        </label>
-        <button
-          className="primary"
-          type="button"
-          disabled={busy || invalid || unavailable || !name.trim() || !tag}
-          onClick={() => void search()}
-        >
-          {busy ? "查询中…" : "查询战绩"}
-        </button>
-      </div>
-      {unavailable ? (
-        <div role="status" className="lookupError">
-          <p className="queryHint">
-            {region === "cn"
-              ? "当前网站尚未接入国服在线战绩。登录游戏并连接本机助手，可查询同区玩家。"
-              : "当前网站尚未配置此大区的 Riot 数据服务。"}
-          </p>
-          {local ? (
-            <button
-              className="secondary"
-              onClick={() => {
-                reset();
-                setRegion("local");
-              }}
-            >
-              切换到本机所在区
-            </button>
-          ) : (
-            pair && (
-              <button className="secondary" onClick={pair}>
-                连接本机助手
-              </button>
-            )
-          )}
-        </div>
-      ) : invalid || error ? (
-        <div role="alert" className="lookupError">
-          <p className="tagError">
-            {invalid ? "编号最多 5 位，可使用数字和英文字母。" : error}
-          </p>
-          {pair && !invalid && region === "cn" && (
-            <button className="secondary" onClick={pair}>
-              连接本机助手
-            </button>
-          )}
-        </div>
+      {onlyHeroes ? (
+        <p className="queryHint">登录游戏后可查询同区公开战绩。</p>
       ) : (
-        <p role="status" className="queryHint">
-          {busy
-            ? "正在查询公开对局…"
-            : region === "local"
-              ? "粘贴完整 ID（如 青雾#01234），在当前客户端大区查询公开战绩。"
-              : "可粘贴「青雾#01234」。查询时会将 ID 发送至所选大区的数据服务。"}
-        </p>
+        <>
+          <div className="lookupActions queryOptions">
+            <label>
+              大区
+              <select
+                aria-label="战绩大区"
+                value={region}
+                onChange={(e) => {
+                  reset();
+                  setRegion(e.target.value as Region);
+                }}
+              >
+                {Object.entries(regions)
+                  .filter(([key]) =>
+                    desktop ? key === "local" : key !== "local" || local,
+                  )
+                  .map(([key, title]) => (
+                    <option key={key} value={key}>
+                      {title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button
+              className="primary"
+              type="button"
+              disabled={busy || invalid || unavailable || !name.trim() || !tag}
+              onClick={() => void search()}
+            >
+              {busy ? "查询中…" : "查询战绩"}
+            </button>
+          </div>
+          {unavailable ? (
+            <div role="status" className="lookupError">
+              <p className="queryHint">
+                {region === "cn"
+                  ? "当前网站尚未接入国服在线战绩。登录游戏并连接本机助手，可查询同区玩家。"
+                  : "当前网站尚未配置此大区的 Riot 数据服务。"}
+              </p>
+              {local ? (
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    reset();
+                    setRegion("local");
+                  }}
+                >
+                  切换到本机所在区
+                </button>
+              ) : (
+                pair && (
+                  <button className="secondary" onClick={pair}>
+                    连接本机助手
+                  </button>
+                )
+              )}
+            </div>
+          ) : invalid || error ? (
+            <div role="alert" className="lookupError">
+              <p className="tagError">
+                {invalid ? "编号最多 5 位，可使用数字和英文字母。" : error}
+              </p>
+              {pair && !invalid && region === "cn" && (
+                <button className="secondary" onClick={pair}>
+                  连接本机助手
+                </button>
+              )}
+            </div>
+          ) : (
+            <p role="status" className="queryHint">
+              {busy
+                ? "正在查询公开对局…"
+                : region === "local"
+                  ? "粘贴完整 ID（如 青雾#01234），在当前客户端大区查询公开战绩。"
+                  : "可粘贴「青雾#01234」。查询时会将 ID 发送至所选大区的数据服务。"}
+            </p>
+          )}
+        </>
       )}
       {found.length > 0 && <h3>玩家</h3>}
       {found.map((p) => (
@@ -343,9 +372,25 @@ export function Finder({
           <ChevronRight size={16} />
         </button>
       ))}
-      {!found.length && !heroes.length && !invalid && !tag && !error && (
-        <p className="empty">未找到匹配英雄。填写编号可查询玩家。</p>
-      )}
+      {!inline &&
+        !found.length &&
+        !heroes.length &&
+        !invalid &&
+        !tag &&
+        !error && (
+          <p className="empty">
+            {onlyHeroes
+              ? "未找到匹配英雄。"
+              : "未找到匹配英雄。填写编号可查询玩家。"}
+          </p>
+        )}
+    </>
+  );
+  return inline ? (
+    <div className="webLookup">{body}</div>
+  ) : (
+    <Modal title={onlyHeroes ? "查找英雄" : "查找玩家或英雄"} close={close}>
+      {body}
     </Modal>
   );
 }
@@ -448,11 +493,11 @@ export function AccountPicker({
         <Monitor size={17} />
         {messages[client.state]}
       </h3>
-      {pairing.paired && (
+      {(pairing.paired || desktop) && (
         <p className="queryHint">
           {pairing.live
             ? "实时监听登录、退出与对局变化"
-            : "已连接折跃助手，正在定时检查客户端"}
+            : "正在自动检查客户端登录状态"}
         </p>
       )}
       {client.state === "connected" ? (
@@ -464,6 +509,14 @@ export function AccountPicker({
           <small>我的战绩</small>
           <ChevronRight size={16} />
         </button>
+      ) : pairing.canPair && pairing.acceptTicket ? (
+        <button
+          className="primary"
+          onClick={pairing.acceptTicket}
+          disabled={pairing.pairingBusy}
+        >
+          {pairing.pairingBusy ? "正在连接…" : "连接本机助手"}
+        </button>
       ) : pairing.canPair ? (
         <PairForm connect={pairing.connect} close={close} />
       ) : (
@@ -471,7 +524,7 @@ export function AccountPicker({
           {client.state === "permissions"
             ? "游戏权限较高。请优先以普通权限重新打开游戏和折跃，或单独使用经过信任的本机助手。"
             : client.state === "noSession"
-              ? "请等待客户端加载完成。若持续无法连接，请运行 npm run league:check 查看状态。"
+              ? "请等待客户端加载完成，折跃会自动重试。"
               : client.state === "browser"
                 ? "当前网址不支持本机助手，可使用 ID 查询公开战绩。"
                 : "请在本机登录游戏，页面会自动检测账号。"}

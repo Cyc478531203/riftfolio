@@ -3,6 +3,7 @@ import type { RuneChoice } from "./runes";
 
 export const historyLimits = [20, 50, 100] as const;
 export type HistoryLimit = (typeof historyLimits)[number];
+export type LocalHistorySource = "sgp" | "lcu" | "lcu-fallback";
 export function isHistoryLimit(value: unknown): value is HistoryLimit {
   return value === 20 || value === 50 || value === 100;
 }
@@ -67,6 +68,7 @@ export interface RecentMatch extends RuneChoice {
   win: boolean;
   remake?: boolean;
   page?: number;
+  sgpPage?: number;
   scoreboard?: Scoreboard;
   lane?: Role;
   items?: number[];
@@ -88,6 +90,34 @@ export function matchWindow(
   return {
     sample: recent.length,
     games: queue === 0 ? recent : recent.filter((g) => g.queue === queue),
+  };
+}
+
+// The unfiltered window is evidence of visible matches, never proof of a
+// player's login activity. Use a consistent calendar day for CN and mobile.
+const dayMs = 86_400_000;
+const chinaDay = (time: number) => Math.floor((time + 8 * 3600_000) / dayMs);
+const dateLabel = (day: number) =>
+  new Date(day * dayMs).toISOString().slice(0, 10);
+export function historyRange(games: RecentMatch[], now: number) {
+  const dates = games
+    .filter(
+      (g) =>
+        !isPracticeGame(g) &&
+        Number.isSafeInteger(g.started) &&
+        g.started >= Date.UTC(2009, 0, 1) &&
+        g.started <= now,
+    )
+    .map((g) => chinaDay(g.started));
+  if (!dates.length) return;
+  const newest = Math.max(...dates),
+    oldest = Math.min(...dates);
+  const days = chinaDay(now) - newest;
+  return {
+    latest: dateLabel(newest),
+    earliest: dateLabel(oldest),
+    days,
+    relative: days === 0 ? "今天" : days === 1 ? "昨天" : days + " 天前",
   };
 }
 

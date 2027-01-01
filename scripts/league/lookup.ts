@@ -1,4 +1,4 @@
-import type { MatchIndex, MatchSource } from "./matchIndex";
+import type { MatchSource } from "./matchIndex";
 import {
   parseQuery,
   sameID,
@@ -8,7 +8,7 @@ import {
 import type { HistoryLimit } from "../../domain/history";
 import { publicProfile, imageUrl } from "./profile";
 import { currentRanks, preferredRank } from "./rank";
-import { readPages, withAccount, type LocalRead } from "./history";
+import { preferredHistory, withAccount, type LocalRead } from "./history";
 import { sessionReader, riotRoot, readClient } from "./client";
 
 // Only an exact Riot ID submitted by the user can start a lookup.
@@ -36,9 +36,11 @@ export async function resolvePublic(
     return { status: 403 };
   let profile = alias;
   if (!profile.privacy || !publicProfile(profile)?.tag) {
-    const details = await read(
-      `/lol-summoner/v1/summoners-by-puuid-cached/${id}`,
-    );
+    // A returning player may not be in this client's summoner cache.
+    // Never retry a private profile or broaden the search beyond this ID.
+    const details =
+      (await read(`/lol-summoner/v1/summoners-by-puuid-cached/${id}`)) ??
+      (await read(`/lol-summoner/v2/summoners/puuid/${id}`));
     if (!details) return { status: 502 };
     profile = JSON.parse(details.toString("utf8"));
     if (profile?.puuid !== id) return { status: 502 };
@@ -55,7 +57,8 @@ async function publicGames(
   query: Query,
   limit: HistoryLimit,
   owner: string,
-  index?: MatchIndex,
+  viewer: string,
+  source?: MatchSource,
 ): Promise<SearchResponse> {
   const result = await resolvePublic(read, query);
   if (result.status !== 200) return result;
@@ -63,7 +66,7 @@ async function publicGames(
   // Fetch only after an exact ID match and confirmed public profile.
   // A missing icon or unavailable ranked queue must not hide match history.
   const [page, icon, ranked] = await Promise.all([
-    readPages(read, limit, id, undefined, index?.(owner, id)),
+    preferredHistory(read, viewer, owner, limit, source, id),
     player.profileIconId !== null
       ? read(
           `/lol-game-data/assets/v1/profile-icons/${player.profileIconId}.jpg`,
@@ -72,6 +75,11 @@ async function publicGames(
     read(`/lol-ranked/v1/ranked-stats/${id}`).catch(() => null),
   ]);
   if (!page) return { status: 502 };
+  if (page.source === "sgp") {
+    const checked = await resolvePublic(read, query);
+    if (checked.status !== 200) return checked;
+    if (checked.id !== id) return { status: 404 };
+  }
   player.avatar = imageUrl(icon);
   const ranks = currentRanks(ranked, id);
   if (ranks) {
@@ -95,7 +103,7 @@ export function createLookupReader(
     const query = parseQuery(input);
     if (query?.region !== "local") return { status: 400 };
     return withAccount(
-      (get) => publicGames(get, query, limit, expected, source?.matches),
+      (get, viewer) => publicGames(get, query, limit, expected, viewer, source),
       discover,
       root,
       read,

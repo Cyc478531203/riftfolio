@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   Search,
@@ -12,6 +12,8 @@ import championIds from "@/domain/championIds.json";
 import { type ClientView } from "@/domain/identity";
 import {
   historyStats,
+  historyRange,
+  type LocalHistorySource,
   historyLimits,
   matchWindow,
   queueFilters,
@@ -25,6 +27,7 @@ import { useWorkspace } from "./context";
 import { messages } from "./PlayerPicker";
 import { Portrait } from "./ui";
 import { BuildStrip, buildLabel } from "./Equipment";
+import { desktop, startCompatibleReader } from "./desktopBridge";
 
 const guidance = {
   checking: "正在确认本机登录状态，请稍候。",
@@ -45,54 +48,75 @@ export function LockedMatches({
   client,
   busy,
   retry,
-  search,
+  form,
   pair,
+  pairingBusy,
   launchError,
 }: {
   client: Exclude<ClientView, { state: "connected" }>;
   busy: boolean;
   retry: () => void;
-  search: () => void;
+  form: React.ReactNode;
   pair?: () => void;
+  pairingBusy?: boolean;
   launchError?: boolean;
 }) {
   const { navigate } = useWorkspace();
   return (
     <>
       <section className="banner lockedMatches">
-        <span className="lockLabel">
-          <Monitor size={15} />
-          {messages[client.state]}
-        </span>
+        {(desktop || client.state !== "browser") && (
+          <span className="lockLabel">
+            <Monitor size={15} />
+            {messages[client.state]}
+          </span>
+        )}
         <div role="status">
           <h1>
             {client.state === "checking"
               ? "正在检查登录状态"
-              : "查询召唤师战绩"}
+              : desktop
+                ? "登录游戏后自动显示战绩"
+                : "查询召唤师战绩"}
           </h1>
           <p>
             {launchError && client.state === "browser"
-              ? "自动连接已失效或未获得本地网络权限，请在助手窗口查看连接码并手动连接。"
-              : guidance[client.state]}
+              ? "快捷连接已失效或未获得本地网络权限，请使用助手窗口中的连接码。"
+              : desktop && client.state === "permissions"
+                ? "游戏正在以更高权限运行。可用普通权限重开游戏，或仅为读取助手确认 Windows 权限。"
+                : desktop && client.state === "offline"
+                  ? "打开英雄联盟并登录，折跃会自动同步当前账号。其他功能可以直接使用。"
+                  : client.state === "browser"
+                    ? "输入召唤师 ID 查询公开战绩，也可手动连接本机助手。"
+                    : guidance[client.state]}
           </p>
         </div>
-        <div className="lookupActions">
-          <button className="primary" onClick={search}>
-            <Search size={16} />
-            搜索召唤师 ID
-          </button>
-          {pair && (
-            <button className="secondary" onClick={pair}>
-              连接本机助手
-            </button>
-          )}
-          {client.state !== "browser" && client.state !== "checking" && (
-            <button className="secondary" onClick={retry} disabled={busy}>
-              <RefreshCw size={15} className={busy ? "spin" : ""} />
-              {busy ? "检测中" : "重新检测"}
-            </button>
-          )}
-        </div>
+        {form}
+        {(pair ||
+          (client.state !== "browser" && client.state !== "checking")) && (
+          <div className="lookupActions">
+            {desktop && client.state === "permissions" && (
+              <button className="primary" onClick={startCompatibleReader}>
+                以游戏权限连接
+              </button>
+            )}
+            {pair && (
+              <button
+                className="secondary"
+                onClick={pair}
+                disabled={pairingBusy}
+              >
+                {pairingBusy ? "正在连接…" : "连接本机助手"}
+              </button>
+            )}
+            {client.state !== "browser" && client.state !== "checking" && (
+              <button className="secondary" onClick={retry} disabled={busy}>
+                <RefreshCw size={15} className={busy ? "spin" : ""} />
+                {busy ? "检测中" : "重新检测"}
+              </button>
+            )}
+          </div>
+        )}
       </section>
       <div className="openTools">
         <button onClick={() => navigate("英雄研究")}>
@@ -148,10 +172,11 @@ export function ClientMatches({
   return (
     <MatchList
       {...navigation}
-      search={search}
+      search={retained && desktop ? undefined : search}
       limit={session.limit ?? 20}
       changeLimit={retained || oldHelper ? undefined : changeLimit}
       result={snapshot?.games}
+      source={snapshot?.source}
       loading={status === "loading"}
       refresh={retained ? undefined : refresh}
     >
@@ -189,7 +214,9 @@ export function ClientMatches({
       {retained && snapshot && (
         <p className="snapshotNotice" role="status">
           上次登录 · {updated}{" "}
-          更新。战绩仅保留在此页面。再次登录游戏会更新战绩，刷新或关闭此页会清除记录。
+          {desktop
+            ? "更新。重新登录游戏会刷新战绩，退出折跃后清除本次记录。"
+            : "更新。战绩仅保留在此页面。再次登录游戏会更新战绩，刷新或关闭此页会清除记录。"}
         </p>
       )}
       {status === "error" && !session.postGame && (
@@ -271,8 +298,58 @@ function GameRow({
   );
 }
 
+function MatchRange({
+  games,
+  source,
+  personal,
+}: {
+  games: RecentMatch[];
+  source?: LocalHistorySource;
+  personal: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = setInterval(update, 60000);
+    window.addEventListener("focus", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
+  const span = historyRange(games, now);
+  const label =
+    source === "sgp"
+      ? "大区战绩 · SGP"
+      : source === "lcu-fallback"
+        ? "大区暂不可用 · 已切换到客户端"
+        : source === "lcu"
+          ? "客户端近期记录"
+          : "";
+  return (
+    <div className="matchRange" aria-label="已加载的全部模式，按北京时间计算">
+      {span ? (
+        <span>
+          {personal ? "最近对局" : "最近公开对局"}{" "}
+          <strong>{span.relative}</strong>{" "}
+          <time dateTime={span.latest}>{span.latest}</time>
+        </span>
+      ) : (
+        <span>暂无可用对局，无法确定最近活跃时间</span>
+      )}
+      {span && span.earliest !== span.latest && (
+        <span>
+          本次查至 <time dateTime={span.earliest}>{span.earliest}</time>
+        </span>
+      )}
+      {label && <small>{label}</small>}
+    </div>
+  );
+}
+
 export function MatchList({
   result,
+  source,
   search,
   loading,
   refresh,
@@ -282,7 +359,8 @@ export function MatchList({
   ...navigation
 }: MatchNavigation & {
   result?: RecentMatch[];
-  search: () => void;
+  source?: LocalHistorySource;
+  search?: () => void;
   loading: boolean;
   refresh?: () => void;
   children?: React.ReactNode;
@@ -300,10 +378,12 @@ export function MatchList({
       <header>
         <div className="matchSearch">
           <h2>近期战绩 {result && <small>{games.length} 场</small>}</h2>
-          <button className="plain" onClick={search}>
-            <Search size={15} />
-            查找召唤师
-          </button>
+          {search && (
+            <button className="plain" onClick={search}>
+              <Search size={15} />
+              查找召唤师
+            </button>
+          )}
         </div>
         <div className="historyControls">
           <div
@@ -349,6 +429,19 @@ export function MatchList({
         </div>
       </header>
       {children}
+      {result && (result.length > 0 || !loading) && (
+        <MatchRange
+          key={result[0]?.started}
+          games={result.slice(0, count)}
+          source={
+            source ??
+            (!navigation.query || navigation.query.region === "local"
+              ? "lcu"
+              : undefined)
+          }
+          personal={!navigation.query}
+        />
+      )}
       {sample ? (
         <>
           <Summary games={games} />
@@ -384,8 +477,6 @@ export function MatchList({
         </>
       ) : loading ? (
         <p role="status">正在读取近期对局…</p>
-      ) : result ? (
-        <p>暂无可展示的近期对局。</p>
       ) : null}
       {selected && (
         <MatchBoard

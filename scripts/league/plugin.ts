@@ -9,6 +9,7 @@ import { createLookupReader } from "./lookup";
 import { createHistoryReader } from "./history";
 import { profilePath, historyPath, watchPath } from "../../domain/identity";
 import { createLiveProfiles } from "./events";
+import { sgpTransport } from "./sgpTransport";
 import type { createProfileReader } from "./profile";
 
 export function localOnly(req: IncomingMessage) {
@@ -36,6 +37,12 @@ export function localReads(
   detail?: ReturnType<typeof createDetailReader>,
   live = createLiveProfiles(sessionReader(process.argv.includes("--open"))),
 ) {
+  const source = {
+    get matches() {
+      return live.matches;
+    },
+    sgp: process.argv.includes("--sgp") ? sgpTransport() : undefined,
+  };
   const games =
     history ??
     createHistoryReader(
@@ -43,12 +50,12 @@ export function localReads(
       undefined,
       undefined,
       live.assignedLane,
-      live,
+      source,
     );
   const search =
-    lookup ?? createLookupReader(live.discover, undefined, undefined, live);
+    lookup ?? createLookupReader(live.discover, undefined, undefined, source);
   const board =
-    detail ?? createDetailReader(live.discover, undefined, undefined, live);
+    detail ?? createDetailReader(live.discover, undefined, undefined, source);
   return async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === watchPath) return live.watch(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -93,7 +100,13 @@ export function localReads(
         res.writeHead(result.status).end();
         return;
       }
-      res.end(JSON.stringify({ games: result.games, partial: result.partial }));
+      res.end(
+        JSON.stringify({
+          games: result.games,
+          partial: result.partial,
+          source: result.source,
+        }),
+      );
       return;
     }
     const result = await (read ?? live.read)();

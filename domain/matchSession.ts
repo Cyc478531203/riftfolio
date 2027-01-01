@@ -4,10 +4,16 @@ import {
   isPracticeGame,
   type RecentMatch,
   type HistoryLimit,
+  type LocalHistorySource,
   type Scoreboard,
 } from "./history";
 
-type Snapshot = { player: LocalPlayer; games: RecentMatch[]; updated: number };
+type Snapshot = {
+  player: LocalPlayer;
+  games: RecentMatch[];
+  updated: number;
+  source?: LocalHistorySource;
+};
 // The match-history endpoint may return the previous list for a while after
 // the game ends. Compare the newest start time, not the length of a full page.
 type PostGame = { after?: number; attempts: number };
@@ -37,6 +43,7 @@ type Event =
       games: RecentMatch[];
       now: number;
       partial?: boolean;
+      source?: LocalHistorySource;
     }
   | { type: "failed"; revision: number }
   | { type: "exit" };
@@ -198,6 +205,7 @@ export function matchSession(state: MatchSession, event: Event): MatchSession {
           player: state.client.player,
           games,
           updated: event.now,
+          ...(event.source && { source: event.source }),
         },
   };
 }

@@ -17,6 +17,7 @@ import { type Section, WorkspaceContext } from "./context";
 import { Lanes, Select, MatchDetail } from "./ui";
 import { Finder, AccountPicker, PlayerPortrait } from "./PlayerPicker";
 import { useLocalClient } from "./useLocalClient";
+import { desktop, desktopRequest } from "./desktopBridge";
 import { regions, sameID, type Query, type Lookup } from "@/domain/lookup";
 import { ClientMatches, LockedMatches, MatchList } from "./ClientMatches";
 import { readRecords, writeRecord } from "./records";
@@ -87,7 +88,9 @@ function Session({
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const player = searched?.data.player ?? demo ?? account ?? retained?.player;
-  const pair = pairing.canPair ? () => setPopup("account") : undefined;
+  const pair = pairing.canPair
+    ? (pairing.acceptTicket ?? (() => setPopup("account")))
+    : undefined;
   const owner = account?.id ?? guest.id;
   const [role, setRole] = useState<Role>("中单");
   const [count, setCount] = useState(20);
@@ -189,7 +192,9 @@ function Session({
   async function refresh() {
     setChecking(true);
     try {
-      const res = await fetch("/api/patches", { cache: "no-store" });
+      const res = desktop
+        ? await desktopRequest("/api/patches", AbortSignal.timeout(10000))
+        : await fetch("/api/patches", { cache: "no-store" });
       if (!res.ok) throw Error();
       const result = (await res.json()) as {
         patches: Patch[];
@@ -289,10 +294,10 @@ function Session({
           <button
             className="search"
             onClick={() => setPopup("search")}
-            aria-label="搜索玩家或英雄"
+            aria-label={desktop && !account ? "搜索英雄" : "搜索玩家或英雄"}
           >
             <Search size={17} />
-            <span>搜索玩家、英雄</span>
+            <span>{desktop && !account ? "搜索英雄" : "搜索玩家、英雄"}</span>
             <kbd>/</kbd>
           </button>
           <button
@@ -436,6 +441,7 @@ function Session({
               else void refreshResult(limit);
             }}
             result={searched.data.games}
+            source={searched.data.source}
             loading={updating}
             refresh={refreshResult}
           >
@@ -446,8 +452,21 @@ function Session({
         )}
         {history && !searched && !retained && client.state !== "connected" && (
           <LockedMatches
-            search={() => setPopup("search")}
+            form={
+              !desktop && (
+                <Finder
+                  inline
+                  local={null}
+                  lookup={lookup}
+                  show={(query, data) => showResult({ query, data })}
+                  select={switchPlayer}
+                  study={study}
+                  close={() => setPopup(null)}
+                />
+              )
+            }
             pair={pair}
+            pairingBusy={pairing.pairingBusy}
             launchError={pairing.launchError}
             client={client}
             busy={busy}
@@ -487,7 +506,9 @@ function Session({
               <section className="panel notebookIntro">
                 <h2>你的符文、出装与对线笔记</h2>
                 <p>
-                  连接本机已登录的英雄联盟客户端后，才能查看和编辑该账号的笔记。搜索其他玩家不会打开对方的个人数据库。
+                  {desktop
+                    ? "登录英雄联盟后，折跃会自动打开对应账号的个人数据库。"
+                    : "连接本机已登录的英雄联盟客户端后，才能查看和编辑该账号的笔记。搜索其他玩家不会打开对方的个人数据库。"}
                 </p>
                 <button className="primary" onClick={() => setPopup("account")}>
                   {pair ? "连接本机助手" : "查看连接状态"}

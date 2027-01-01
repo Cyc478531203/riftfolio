@@ -56,6 +56,7 @@ export default defineConfig(async ({ command }) => {
 
   return {
     define: {
+      __RIFT_DESKTOP__: "false",
       __LOCAL_LEAGUE__: JSON.stringify(league),
       __RIFT_STANDALONE__: JSON.stringify(standalone),
     },

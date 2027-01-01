@@ -6,6 +6,8 @@ import { parseQuery } from "../../domain/lookup";
 import { sessionReader, riotRoot, readClient } from "./client";
 import { withAccount, readPage } from "./history";
 import { resolvePublic } from "./lookup";
+import { sgpHistory } from "./sgp";
+import { pageSize, scanLimit } from "./sgpTransport";
 
 type DetailResult =
   | { status: 200; data: Scoreboard }
@@ -15,6 +17,13 @@ const request = z
     started: z.number().int().positive().safe(),
     champion: z.number().int().positive().safe(),
     page: z.number().int().min(0).max(80).multipleOf(20).default(0),
+    sgpPage: z
+      .number()
+      .int()
+      .min(0)
+      .lt(scanLimit)
+      .multipleOf(pageSize)
+      .optional(),
     query: z.unknown().optional(),
   })
   .strict();
@@ -28,9 +37,9 @@ export function createDetailReader(
   return async (expected: string, input: unknown) => {
     const valid = request.safeParse(input);
     if (!valid.success) return { status: 400 } as const;
-    const { started, champion, page, query } = valid.data;
+    const { started, champion, page, query, sgpPage } = valid.data;
     return withAccount<DetailResult>(
-      async (get) => {
+      async (get, viewer) => {
         let target: string | undefined;
         if (query !== undefined) {
           const q = parseQuery(query);
@@ -41,6 +50,20 @@ export function createDetailReader(
         }
         // Match IDs must come from this account's history or a reverified public profile.
         const index = source?.matches(expected, target);
+        if (sgpPage !== undefined) {
+          if (!source?.sgp || !index || page !== 0) return { status: 400 };
+          const select = { started, champion, sgpPage };
+          if (!index.find(select)) {
+            const loaded = await sgpHistory(
+              { get, viewer, target, index, open: source.sgp },
+              20,
+              sgpPage,
+            );
+            if (!loaded) return { status: 502 };
+          }
+          const board = index.find(select)?.board;
+          return board ? { status: 200, data: board } : { status: 404 };
+        }
         let entry: { id: number; queue: number } | undefined = index?.find({
           started,
           champion,

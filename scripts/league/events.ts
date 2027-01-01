@@ -53,7 +53,7 @@ export function createLiveProfiles(
   open = openEvents,
   createReader = createProfileReader,
 ) {
-  const listeners = new Set<ServerResponse>();
+  const listeners = new Set<(event: ClientSignal) => void>();
   let socket: WebSocket | undefined;
   let attached: Session | undefined;
   let verifiedUntil = 0;
@@ -66,10 +66,7 @@ export function createLiveProfiles(
   let reader = createReader(find, root, undefined, positions);
 
   function send(message: ClientSignal) {
-    for (const stream of listeners) {
-      if (!stream.destroyed && !stream.writableEnded)
-        stream.write(message + "\n");
-    }
+    for (const notify of listeners) notify(message);
   }
   function invalidate() {
     clearTimeout(refresh);
@@ -168,26 +165,32 @@ export function createLiveProfiles(
     return session;
   }
 
+  function subscribe(notify: (event: ClientSignal) => void) {
+    listeners.add(notify);
+    notify(socket?.readyState === WebSocket.OPEN ? "live" : "fallback");
+    notify("refresh");
+    return () => {
+      listeners.delete(notify);
+      if (!listeners.size) detach();
+    };
+  }
   function watch(res: ServerResponse) {
     if (listeners.size >= 4) {
       res.writeHead(429).end();
       return;
     }
-    listeners.add(res);
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     res.setHeader("Cache-Control", "private, no-store, no-transform");
-    res.write(socket?.readyState === WebSocket.OPEN ? "live\n" : "fallback\n");
+    const unsubscribe = subscribe((message) => {
+      if (!res.destroyed && !res.writableEnded) res.write(message + "\n");
+    });
     const heartbeat = setInterval(() => {
       if (!res.destroyed) res.write("\n");
     }, 10000);
     res.once("close", () => {
       clearInterval(heartbeat);
-      listeners.delete(res);
-      if (!listeners.size) detach();
+      unsubscribe();
     });
-    // Trigger a fresh read on first subscription even if the HTTP profile
-    // request finished before this stream attached.
-    res.write("refresh\n");
   }
   return {
     // Reuse only a currently authenticated local socket. withAccount still
@@ -209,5 +212,6 @@ export function createLiveProfiles(
       return reader === current ? result : { state: "waiting" as const };
     },
     watch,
+    subscribe,
   };
 }

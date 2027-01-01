@@ -180,6 +180,61 @@
   justify-content: center;
   background-position: center 47%;
 }
+.webLookup {
+  width: min(100%, 720px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+}
+.webLookup .identitySearch {
+  background: #09151ff5;
+  height: 50px;
+}
+.webLookup .queryOptions {
+  margin: 0;
+  gap: 12px;
+}
+.webLookup .queryOptions label {
+  color: #cfdfec;
+}
+.webLookup select {
+  max-width: 140px;
+}
+.webLookup .queryHint,
+.webLookup .tagError,
+.webLookup .lookupError {
+  grid-column: 1/-1;
+  margin: 0;
+  font-size: 13px;
+  max-width: none;
+}
+.webLookup .tagError {
+  color: var(--coral);
+}
+.webLookup .queryHint {
+  margin: 0;
+  font-size: 13px;
+  max-width: none;
+  color: #aec4d2;
+}
+@media (max-width: 800px) {
+  .webLookup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 430px) {
+  .webLookup .queryOptions {
+    gap: 8px;
+  }
+  .webLookup .queryOptions select {
+    max-width: 108px;
+  }
+  .webLookup .identitySearch input {
+    font-size: 13px;
+  }
+}
 .lockedMatches:before {
   background: linear-gradient(
     95deg,
