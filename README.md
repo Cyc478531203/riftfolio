@@ -4,7 +4,7 @@
 
 v0.2.0 使用 TypeScript、React、Vinext（Next.js App Router 接口）、Drizzle 和 D1。开发环境的 D1 使用本地 SQLite 文件。需要 Node.js 22.13 或以上版本，推荐 Node.js 24。
 
-长期目标和变更验收标准见[产品方向与验收约定](docs/product-principles.md)。
+首次接手项目请先读[项目交接文档](HANDOFF.md)，了解分支状态、实测范围和下一步任务。长期目标和变更验收标准见[产品方向与验收约定](docs/product-principles.md)。
 
 ## 本地运行
 
