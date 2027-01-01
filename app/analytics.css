@@ -66,13 +66,72 @@
   font-weight: 500;
   color: #afbdce;
 }
-.dashboard .gameRow {
-  grid-template-columns: 68px 116px 107px minmax(93px, 1fr) 56px 16px;
+.recent {
+  container-type: inline-size;
+}
+.recent .gameRow {
+  grid-template-columns: 64px 108px 104px minmax(0, 1fr) 56px 16px;
   gap: 8px;
   min-height: 74px;
 }
-.dashboard .gameMeta {
+.dashboard .gameRow {
+  grid-template-columns: 58px 100px 96px minmax(0, 1fr) 90px 56px 16px;
+}
+.recent .gameMeta {
   font-size: 0.87rem;
+}
+.recent .gameRow .rowBuild {
+  gap: 3px;
+}
+.recent .gameRow .rowBuild > span {
+  width: clamp(22px, 4cqi, 30px);
+}
+@container (max-width:650px) {
+  .recent .gameMeta {
+    display: none;
+  }
+  .recent .gameRow {
+    grid-template-columns: 58px 100px 94px 1fr 16px;
+    font-size: 0.93rem;
+    gap: 6px;
+  }
+  .dashboard .gameRow {
+    grid-template-columns: 58px 100px 94px 1fr 84px 16px;
+  }
+}
+@container (max-width:540px) {
+  .recent .gameRow,
+  .dashboard .gameRow {
+    grid-template-columns: 50px 88px minmax(0, 1fr) 16px;
+    gap: 5px;
+    padding: 9px 0;
+  }
+  .recent .laneDelta,
+  .recent .gameRow > span:nth-child(3) small {
+    display: none;
+  }
+  .recent .gameRow > .result {
+    grid-row: 1/3;
+  }
+  .recent .gameRow > .versus {
+    grid-row: 1;
+    gap: 3px;
+  }
+  .recent .versus .portrait {
+    max-width: 32px;
+    max-height: 32px;
+  }
+  .recent .gameRow > .rowBuild {
+    grid-column: 2/4;
+    grid-row: 2;
+  }
+  .recent .gameRow > svg {
+    grid-column: 4;
+    grid-row: 1/3;
+  }
+  .recent .gameRow .rowBuild > span {
+    width: clamp(17px, 9cqi, 26px);
+  }
 }
 .partyHint {
   font-size: 0.84rem;
@@ -133,20 +192,12 @@
   width: 12px;
 }
 @media (max-width: 1270px) {
-  .dashboard .gameRow {
-    grid-template-columns: 59px 101px 95px minmax(78px, 1fr) 46px 16px;
-    gap: 6px;
-    font-size: 0.93rem;
-  }
   .recordSummary button {
     padding: 10px;
     gap: 6px;
   }
 }
 @media (min-width: 941px) and (max-width: 1150px) {
-  .dashboard .gameRow {
-    grid-template-columns: 59px 100px 91px minmax(77px, 1fr) 14px;
-  }
   .recordSummary button span {
     width: 100%;
   }
@@ -160,9 +211,6 @@
 @media (max-width: 940px) {
   .dashboard {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .dashboard .gameMeta {
-    display: block;
   }
   .overviewStats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -182,12 +230,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
-  .dashboard .gameMeta {
-    display: none;
-  }
-  .dashboard .gameRow {
-    grid-template-columns: 58px 99px 91px 1fr 14px;
-  }
   .recordSummary button span {
     width: 100%;
   }
@@ -202,13 +244,6 @@
   }
   .dashboard .recent {
     padding: 13px;
-  }
-  .dashboard .gameRow {
-    grid-template-columns: 56px 80px minmax(0, 1fr) 12px;
-    min-height: 68px;
-  }
-  .laneDelta {
-    display: none;
   }
   .gameRow > svg {
     width: 12px;

@@ -24,6 +24,7 @@ import type { MatchSession } from "@/domain/matchSession";
 import { useWorkspace } from "./context";
 import { messages } from "./PlayerPicker";
 import { Portrait } from "./ui";
+import { BuildStrip, buildLabel } from "./Equipment";
 
 const guidance = {
   checking: "正在确认本机登录状态，请稍候。",
@@ -234,7 +235,15 @@ function Summary({ games }: { games: RecentMatch[] }) {
   );
 }
 
-function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
+function GameRow({
+  game: g,
+  open,
+  personal,
+}: {
+  game: RecentMatch;
+  open: () => void;
+  personal: boolean;
+}) {
   const id = ids[g.champion];
   const label = g.remake ? "重开" : g.win ? "胜利" : "失败";
   const name = hero[id]?.name || "英雄 #" + g.champion;
@@ -242,10 +251,14 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
   return (
     <button
       type="button"
-      className={"localGame " + (g.remake ? "remake" : g.win ? "win" : "loss")}
+      className={
+        "localGame " +
+        (personal ? "personalGame " : "") +
+        (g.remake ? "remake" : g.win ? "win" : "loss")
+      }
       onClick={open}
       aria-haspopup="dialog"
-      aria-label={`${label} ${name} ${mode} ${g.kills} / ${g.deaths} / ${g.assists} 查看详情`}
+      aria-label={`${label} ${name} ${mode} ${g.kills} / ${g.deaths} / ${g.assists} ${personal ? buildLabel(g.items) : ""} 查看详情`}
     >
       <span className="result">{label}</span>
       <Portrait id={id} size={48} square iconOnly />
@@ -253,6 +266,7 @@ function GameRow({ game: g, open }: { game: RecentMatch; open: () => void }) {
       <strong className="lineScore">
         {g.kills} / <em>{g.deaths}</em> / {g.assists}
       </strong>
+      {personal && <BuildStrip items={g.items} />}
     </button>
   );
 }
@@ -359,7 +373,12 @@ export function MatchList({
           )}
           <div className="historyRows">
             {games.map((g) => (
-              <GameRow key={g.started} game={g} open={() => setSelected(g)} />
+              <GameRow
+                key={g.started}
+                game={g}
+                personal={!navigation.query}
+                open={() => setSelected(g)}
+              />
             ))}
           </div>
         </>
