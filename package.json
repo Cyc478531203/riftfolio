@@ -15,6 +15,7 @@
     "companion:preview": "node --import tsx scripts/league/companion.ts --preview",
     "dev:league": "node scripts/run-framework.mjs league",
     "build": "node scripts/run-framework.mjs build",
+    "build:desktop": "node desktop/build.mjs",
     "build:standalone": "node scripts/run-framework.mjs standalone",
     "preview:standalone": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/standalone --ip 127.0.0.1 --port 8787 --inspector-port 0",
     "db:standalone": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --local --config dist/server/wrangler.json --persist-to .wrangler/standalone",
@@ -22,6 +23,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:desktop": "powershell.exe -NoProfile -NonInteractive -File desktop/test.ps1",
     "typecheck": "tsc --noEmit",
     "db:local": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_dazzling_mattie_franklin.sql"
   },
@@ -43,6 +45,7 @@
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
     "drizzle-kit": "0.31.10",
+    "esbuild": "0.28.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.4",
     "json-rpc-2.0": "1.7.1",

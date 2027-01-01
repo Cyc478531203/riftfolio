@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { watchSignals } from "./clientEvents";
+import { desktop, desktopRequest, watchDesktop } from "./desktopBridge";
 import {
   profilePath,
   historyPath,
   watchPath,
   pairPath,
   type ClientStatus,
+  type ClientSignal,
 } from "@/domain/identity";
 import {
   initialSession,
@@ -40,6 +42,7 @@ function localRequest(
   signal: AbortSignal,
   extra: Record<string, string> = {},
 ) {
+  if (desktop) return desktopRequest(path, signal, extra);
   return fetch((link ? companionURL : "") + path, {
     headers: {
       "X-Riftfolio-Local": "1",
@@ -66,41 +69,45 @@ export function useLocalClient() {
   const [link, setLink] = useState("");
   const [live, setLive] = useState(false);
   const [launchError, setLaunchError] = useState(false);
-  useEffect(() => {
+  const [pendingTicket, setPendingTicket] = useState(() => {
     if (
+      desktop ||
+      typeof location === "undefined" ||
       !__RIFT_STANDALONE__ ||
       ![previewOrigin, webOrigin].includes(location.origin)
     )
-      return;
-    const ticket = /^#rift-open=([0-9a-f]{32})$/.exec(location.hash)?.[1];
-    if (!ticket) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      history.replaceState(
-        history.state,
-        "",
-        location.pathname + location.search,
+      return "";
+    return /^#rift-open=([0-9a-f]{32})$/.exec(location.hash)?.[1] ?? "";
+  });
+  const [pairingBusy, setPairingBusy] = useState(false);
+  useEffect(() => {
+    if (!pendingTicket) return;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+  }, [pendingTicket]);
+  async function acceptTicket() {
+    if (!pendingTicket || pairingBusy || !canPair) return;
+    setPairingBusy(true);
+    try {
+      const response = await localRequest(
+        pendingTicket,
+        pairPath,
+        AbortSignal.timeout(10000),
       );
-      try {
-        const response = await localRequest(
-          ticket,
-          pairPath,
-          controller.signal,
-        );
-        if (!response.ok) throw Error();
-        const payload = (await response.json()) as { link?: string };
-        if (!payload.link || !/^[0-9a-f]{16}$/.test(payload.link))
-          throw Error();
-        if (!controller.signal.aborted) setLink(payload.link);
-      } catch {
-        if (!controller.signal.aborted) setLaunchError(true);
-      }
-    }, 0);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, []);
+      if (!response.ok) throw Error();
+      const payload = (await response.json()) as { link?: string };
+      if (!payload.link || !/^[0-9a-f]{16}$/.test(payload.link)) throw Error();
+      setLink(payload.link);
+    } catch {
+      setLaunchError(true);
+    } finally {
+      setPendingTicket("");
+      setPairingBusy(false);
+    }
+  }
   const disconnect = useCallback(() => {
     setLink("");
     dispatch({ type: "exit" });
@@ -109,7 +116,11 @@ export function useLocalClient() {
   const check = useRef<() => void>(() => {});
   const retry = useCallback(() => check.current(), []);
   useEffect(() => {
-    if (!link && (!__LOCAL_LEAGUE__ || location.hostname !== "127.0.0.1")) {
+    if (
+      !desktop &&
+      !link &&
+      (!__LOCAL_LEAGUE__ || location.hostname !== "127.0.0.1")
+    ) {
       dispatch({ type: "client", client: { state: "browser" } });
       return;
     }
@@ -166,26 +177,28 @@ export function useLocalClient() {
       previous = "";
       setLive(false);
     }
+    function receive(message: ClientSignal) {
+      if (channel.signal.aborted) return;
+      if (message === "live" || message === "fallback") {
+        setLive(message === "live");
+        return;
+      }
+      if (message === "reset") {
+        running?.abort();
+        running = undefined;
+        previous = "";
+        queued = false;
+        dispatch({ type: "client", client: { state: "waiting" } });
+      }
+      if (running) queued = true;
+      else void poll();
+    }
     async function subscribe() {
+      if (desktop) return watchDesktop(channel.signal, receive);
       await watchSignals(
         () => localRequest(link, watchPath, channel.signal),
         channel.signal,
-        (message) => {
-          if (channel.signal.aborted) return;
-          if (message === "live" || message === "fallback") {
-            setLive(message === "live");
-            return;
-          }
-          if (message === "reset") {
-            running?.abort();
-            running = undefined;
-            previous = "";
-            queued = false;
-            dispatch({ type: "client", client: { state: "waiting" } });
-          }
-          if (running) queued = true;
-          else void poll();
-        },
+        receive,
       );
       if (channel.signal.aborted) return;
       setLive(false);
@@ -262,6 +275,7 @@ export function useLocalClient() {
     return () => request.abort();
   }, [id, revision, retry, link, limit, loading]);
   const canPair =
+    !desktop &&
     client.state === "browser" &&
     __RIFT_STANDALONE__ &&
     [previewOrigin, webOrigin].includes(location.origin);
@@ -275,6 +289,7 @@ export function useLocalClient() {
         throw Error();
       if (!signal.aborted) {
         setLaunchError(false);
+        setPendingTicket("");
         setLink(code);
       }
       return "";
@@ -291,8 +306,12 @@ export function useLocalClient() {
       if (game.scoreboard) return game.scoreboard;
       if (query && query.region !== "local")
         throw Error("此大区的数据源未提供本场的十人详情。");
-      if (!id || (!link && !__LOCAL_LEAGUE__))
-        throw Error("重新登录并连接客户端后可加载对局详情。");
+      if (!id || (!desktop && !link && !__LOCAL_LEAGUE__))
+        throw Error(
+          desktop
+            ? "重新登录游戏后可加载对局详情。"
+            : "重新登录并连接客户端后可加载对局详情。",
+        );
       const { started, champion, page, sgpPage } = game;
       const response = await localRequest(link, detailPath, signal, {
         "X-Rift-Account": id,
@@ -326,8 +345,10 @@ export function useLocalClient() {
     offset: number,
   ): Promise<Lookup> {
     let res: Response;
+    if (desktop && (!id || query.region !== "local"))
+      throw Error("请登录游戏后查询本机所在区的公开战绩。");
     if (query.region === "local") {
-      if (!id || (!link && !__LOCAL_LEAGUE__))
+      if (!id || (!desktop && !link && !__LOCAL_LEAGUE__))
         throw Error("请先连接并登录英雄联盟客户端。");
       res = await localRequest(link, lookupPath, signal, {
         "X-Rift-Account": id,
@@ -418,6 +439,8 @@ export function useLocalClient() {
       paired: !!link,
       live,
       launchError,
+      pairingBusy,
+      acceptTicket: pendingTicket ? acceptTicket : undefined,
       connect,
       disconnect,
     },
