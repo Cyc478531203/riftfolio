@@ -1,5 +1,5 @@
 import type { LocalPlayer } from "./games";
-import type { RecentMatch } from "./history";
+import type { RecentMatch, LocalHistorySource } from "./history";
 
 export const lookupPath = "/__riftfolio/league/lookup";
 export const companionHost = "127.0.0.1";
@@ -22,6 +22,7 @@ export type Lookup = {
   player: LocalPlayer;
   games: RecentMatch[];
   partial?: boolean;
+  source?: LocalHistorySource;
   more?: boolean;
 };
 export type SearchResponse =

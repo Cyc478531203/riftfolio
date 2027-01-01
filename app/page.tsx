@@ -436,6 +436,7 @@ function Session({
               else void refreshResult(limit);
             }}
             result={searched.data.games}
+            source={searched.data.source}
             loading={updating}
             refresh={refreshResult}
           >

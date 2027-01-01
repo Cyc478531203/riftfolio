@@ -17,6 +17,7 @@ import {
   isPracticeGame,
   type RecentMatch,
   type HistoryLimit,
+  type LocalHistorySource,
   type Scoreboard,
 } from "@/domain/history";
 
@@ -238,8 +239,9 @@ export function useLocalClient() {
           if (res.status === 401 && !request.signal.aborted) retry();
           throw Error();
         }
-        const { games, partial } = (await res.json()) as {
+        const { games, partial, source } = (await res.json()) as {
           games: RecentMatch[];
+          source?: LocalHistorySource;
           partial?: boolean;
         };
         if (!Array.isArray(games)) throw Error();
@@ -249,6 +251,7 @@ export function useLocalClient() {
             revision,
             games,
             partial,
+            source,
             now: Date.now(),
           });
       } catch {
@@ -290,11 +293,11 @@ export function useLocalClient() {
         throw Error("此大区的数据源未提供本场的十人详情。");
       if (!id || (!link && !__LOCAL_LEAGUE__))
         throw Error("重新登录并连接客户端后可加载对局详情。");
-      const { started, champion, page } = game;
+      const { started, champion, page, sgpPage } = game;
       const response = await localRequest(link, detailPath, signal, {
         "X-Rift-Account": id,
         "X-Rift-Search": encodeURIComponent(
-          JSON.stringify({ started, champion, page, query }),
+          JSON.stringify({ started, champion, page, sgpPage, query }),
         ),
       });
       if (response.status === 401) {

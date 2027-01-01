@@ -1,4 +1,6 @@
 import type { MatchSource, MatchIndex } from "./matchIndex";
+import { sgpHistory } from "./sgp";
+import { SgpDenied } from "./sgpTransport";
 import { inventory } from "../../lib/equipment";
 import { z } from "zod";
 import { laneOf, isRemake, runeChoice } from "../../lib/match-data";
@@ -6,6 +8,7 @@ import {
   isPracticeGame,
   type RecentMatch,
   type HistoryLimit,
+  type LocalHistorySource,
 } from "../../domain/history";
 import type { AssignedLane } from "./positions";
 import type { Role } from "../../domain/champions";
@@ -224,43 +227,82 @@ export async function readPages(
 }
 
 type HistoryResult =
-  | { status: 200; games: RecentMatch[]; partial?: boolean }
-  | { status: 401 | 503 };
+  | {
+      status: 200;
+      games: RecentMatch[];
+      partial?: boolean;
+      source?: LocalHistorySource;
+    }
+  | { status: 401 | 403 | 503 };
+export async function preferredHistory(
+  get: LocalRead,
+  viewer: string,
+  owner: string,
+  limit: HistoryLimit,
+  source?: MatchSource,
+  target?: string,
+  assigned?: PositionLookup,
+) {
+  const index = source?.matches(owner, target);
+  if (source?.sgp) {
+    const result = await sgpHistory(
+      { open: source.sgp, get, viewer, target, index, assigned },
+      limit,
+    );
+    if (result) return result;
+  }
+  const local = await readPages(get, limit, target, assigned, index);
+  return (
+    local && {
+      ...local,
+      ...(source?.sgp ? { source: "lcu-fallback" as const } : {}),
+    }
+  );
+}
 export type LocalRead = (route: ClientRoute) => Promise<Buffer | null>;
 export function withAccount<T>(
-  task: (read: LocalRead) => Promise<T>,
+  task: (read: LocalRead, viewer: string) => Promise<T>,
   discover = sessionReader(),
   root = riotRoot,
   read = readClient,
 ) {
-  return async (expected: string): Promise<T | { status: 401 | 503 }> => {
+  return async (expected: string): Promise<T | { status: 401 | 403 | 503 }> => {
     try {
       const session = await discover();
       if (!session || session === "multiple") return { status: 401 };
       const ca = await root();
-      const currentId = async () => {
+      const current = async () => {
         const raw = await read(
           session,
           ca,
           "/lol-summoner/v1/current-summoner",
         );
-        return raw && publicProfile(JSON.parse(raw.toString("utf8")))?.id;
+        const data = raw && JSON.parse(raw.toString("utf8"));
+        return {
+          id: publicProfile(data)?.id,
+          puuid: typeof data?.puuid === "string" ? data.puuid : "",
+        };
       };
       // The header is only a stale-view guard. The client, never the
       // browser, determines the signed-in account for both local reads.
-      if ((await currentId()) !== expected) return { status: 401 };
-      const result = await task((route) => read(session, ca, route));
+      const viewer = await current();
+      if (viewer.id !== expected) return { status: 401 };
+      const result = await task(
+        (route) => read(session, ca, route),
+        viewer.puuid,
+      );
       const active = await discover();
       if (
         !active ||
         active === "multiple" ||
         active.port !== session.port ||
         active.password !== session.password ||
-        (await currentId()) !== expected
+        (await current()).id !== expected
       )
         return { status: 401 };
       return result;
-    } catch {
+    } catch (error) {
+      if (error instanceof SgpDenied) return { status: 403 };
       return { status: 503 };
     }
   };
@@ -274,13 +316,15 @@ export function createHistoryReader(
 ) {
   return (expected: string, limit: HistoryLimit = 20) =>
     withAccount<HistoryResult>(
-      async (get) => {
-        const result = await readPages(
+      async (get, viewer) => {
+        const result = await preferredHistory(
           get,
+          viewer,
+          expected,
           limit,
+          source,
           undefined,
           (game) => assigned?.(expected, game),
-          source?.matches(expected),
         );
         return result ? { status: 200, ...result } : { status: 503 };
       },

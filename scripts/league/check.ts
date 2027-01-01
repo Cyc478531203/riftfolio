@@ -1,6 +1,9 @@
 import { createProfileReader } from "./profile";
 import { createHistoryReader } from "./history";
 import { sessionReader } from "./client";
+import { matchIndex } from "./matchIndex";
+import { sgpTransport } from "./sgpTransport";
+import { historyRange } from "../../domain/history";
 
 // Local diagnostic only. No raw profile, connection data or match rows leave
 // the process. The optional exit code also works from a separate Windows window.
@@ -18,7 +21,17 @@ if (client.state !== "connected") {
     noSession: 16,
   }[client.state];
 } else {
-  const result = await createHistoryReader(discover)(client.player.id);
+  const extended = process.argv.includes("--sgp");
+  const source = extended
+    ? { matches: matchIndex(), sgp: sgpTransport() }
+    : undefined;
+  const result = await createHistoryReader(
+    discover,
+    undefined,
+    undefined,
+    undefined,
+    source,
+  )(client.player.id, extended ? 100 : 20);
   if (result.status !== 200) {
     console.log("已连接，读取战绩失败", result.status);
     process.exitCode = result.status === 401 ? 21 : 22;
@@ -34,6 +47,13 @@ if (client.state !== "connected") {
         (!i || rows[i - 1].started >= g.started),
     );
     console.log("客户端已连接", {
+      ...(extended
+        ? {
+            source: result.source,
+            partial: !!result.partial,
+            range: historyRange(result.games, Date.now()),
+          }
+        : {}),
       activity: client.activity ?? "unknown",
       avatar: !!client.player.avatar,
       count: result.games.length,

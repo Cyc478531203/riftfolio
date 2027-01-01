@@ -58,6 +58,8 @@ server.on("error", () => {
 server.listen(companionPort, companionHost, () => {
   log.lifecycle("started");
   console.log("折跃助手正在运行，请保持此窗口打开。按 Ctrl+C 退出。");
+  if (process.argv.includes("--sgp"))
+    console.log("已开启国服历史查询，优先从当前大区读取公开战绩。");
   console.log(
     "请仅在 " +
       (preview ? previewOrigin : webOrigin) +

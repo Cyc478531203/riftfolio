@@ -43,6 +43,29 @@
 .historyLimit button:enabled:hover {
   background: #243446;
 }
+.matchRange {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 14px 0 10px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.matchRange strong {
+  margin-inline: 4px;
+  color: var(--mint);
+  font-weight: 650;
+  font-size: 15px;
+}
+.matchRange time {
+  color: #b9c8db;
+}
+.matchRange small {
+  margin-left: auto;
+  font-size: 12px;
+}
 .historyOverview {
   background: linear-gradient(108deg, #1c303b, #151e2b 65%, #1d2536);
   display: grid;

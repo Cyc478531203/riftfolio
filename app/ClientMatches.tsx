@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   Search,
@@ -12,6 +12,8 @@ import championIds from "@/domain/championIds.json";
 import { type ClientView } from "@/domain/identity";
 import {
   historyStats,
+  historyRange,
+  type LocalHistorySource,
   historyLimits,
   matchWindow,
   queueFilters,
@@ -152,6 +154,7 @@ export function ClientMatches({
       limit={session.limit ?? 20}
       changeLimit={retained || oldHelper ? undefined : changeLimit}
       result={snapshot?.games}
+      source={snapshot?.source}
       loading={status === "loading"}
       refresh={retained ? undefined : refresh}
     >
@@ -271,8 +274,58 @@ function GameRow({
   );
 }
 
+function MatchRange({
+  games,
+  source,
+  personal,
+}: {
+  games: RecentMatch[];
+  source?: LocalHistorySource;
+  personal: boolean;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = setInterval(update, 60000);
+    window.addEventListener("focus", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
+  const span = historyRange(games, now);
+  const label =
+    source === "sgp"
+      ? "大区战绩 · SGP"
+      : source === "lcu-fallback"
+        ? "大区暂不可用 · 已切换到客户端"
+        : source === "lcu"
+          ? "客户端近期记录"
+          : "";
+  return (
+    <div className="matchRange" aria-label="已加载的全部模式，按北京时间计算">
+      {span ? (
+        <span>
+          {personal ? "最近对局" : "最近公开对局"}{" "}
+          <strong>{span.relative}</strong>{" "}
+          <time dateTime={span.latest}>{span.latest}</time>
+        </span>
+      ) : (
+        <span>暂无可用对局，无法确定最近活跃时间</span>
+      )}
+      {span && span.earliest !== span.latest && (
+        <span>
+          本次查至 <time dateTime={span.earliest}>{span.earliest}</time>
+        </span>
+      )}
+      {label && <small>{label}</small>}
+    </div>
+  );
+}
+
 export function MatchList({
   result,
+  source,
   search,
   loading,
   refresh,
@@ -282,6 +335,7 @@ export function MatchList({
   ...navigation
 }: MatchNavigation & {
   result?: RecentMatch[];
+  source?: LocalHistorySource;
   search: () => void;
   loading: boolean;
   refresh?: () => void;
@@ -349,6 +403,19 @@ export function MatchList({
         </div>
       </header>
       {children}
+      {result && (result.length > 0 || !loading) && (
+        <MatchRange
+          key={result[0]?.started}
+          games={result.slice(0, count)}
+          source={
+            source ??
+            (!navigation.query || navigation.query.region === "local"
+              ? "lcu"
+              : undefined)
+          }
+          personal={!navigation.query}
+        />
+      )}
       {sample ? (
         <>
           <Summary games={games} />
@@ -384,8 +451,6 @@ export function MatchList({
         </>
       ) : loading ? (
         <p role="status">正在读取近期对局…</p>
-      ) : result ? (
-        <p>暂无可展示的近期对局。</p>
       ) : null}
       {selected && (
         <MatchBoard

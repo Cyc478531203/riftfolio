@@ -11,6 +11,7 @@
     "logs": "node --import tsx scripts/logs/read.ts",
     "league:check": "node --import tsx scripts/league/check.ts",
     "companion": "node --import tsx scripts/league/companion.ts",
+    "companion:sgp": "node --import tsx scripts/league/companion.ts --sgp",
     "companion:preview": "node --import tsx scripts/league/companion.ts --preview",
     "dev:league": "node scripts/run-framework.mjs league",
     "build": "node scripts/run-framework.mjs build",
